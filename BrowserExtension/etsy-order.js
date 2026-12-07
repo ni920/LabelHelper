@@ -245,23 +245,80 @@
     return { address, packingNote, hasOtherOrder };
   }
 
+  const ITEM_LINK = 'a[href*="/transaction/"],a[href*="/listing/"]';
+  const QUANTITY_LABEL = /^(?:Stückzahl|Stueckzahl|Menge|Quantity|Qty)\s*:?$/i;
+  const POSITIVE_QUANTITY = /^[1-9]\d*$/;
+
+  function itemFields(row) {
+    return Array.from(row.querySelectorAll("li")).flatMap(item => {
+      if (item.children?.length !== 2) return [];
+      const [label, value] = Array.from(item.children, child => clean(child.textContent));
+      return label && value ? [[label, value]] : [];
+    });
+  }
+
+  function packingLine(row, tableQuantity) {
+    const link = Array.from(row.querySelectorAll(ITEM_LINK)).find(a => clean(a.textContent || a.getAttribute("aria-label")));
+    const title = clean(link?.textContent || link?.getAttribute("aria-label"));
+    const fields = itemFields(row);
+    const text = row.innerText || row.textContent || "";
+    const quantityField = fields.find(([name]) => QUANTITY_LABEL.test(name))?.[1];
+    const quantityPattern = /(?:Menge|Stückzahl|Stueckzahl|Quantity|Qty)\s*:?\s*([1-9]\d*)/i;
+    const quantity = tableQuantity || (POSITIVE_QUANTITY.test(quantityField || "") ? quantityField :
+      text.match(quantityPattern)?.[1] || row.textContent?.match(quantityPattern)?.[1]);
+    if (!title || !quantity) return "";
+    const variants = fields.length
+      ? fields.filter(([name]) => !QUANTITY_LABEL.test(name)).map(([, value]) => value)
+      : Array.from(text.matchAll(/(?:Farbe|Color|Größe|Size|Variante|Style|Modell)\s*:\s*([^\n]+)/gi), m => clean(m[1]));
+    return [quantity + " × " + title, ...variants].join(" · ");
+  }
+
+  function tablePackingNote(container) {
+    const notes = [];
+    for (const table of container.querySelectorAll("table")) {
+      const rows = Array.from(table.rows || []);
+      const header = rows.find(row => Array.from(row.cells).some(cell =>
+        (cell.tagName === "TH" || cell.getAttribute("scope") === "col") && QUANTITY_LABEL.test(clean(cell.textContent))));
+      if (!header) continue;
+      const column = Array.from(header.cells).findIndex(cell => QUANTITY_LABEL.test(clean(cell.textContent)));
+      const lines = rows.filter(row => row.querySelector(ITEM_LINK)).map(row => {
+        const quantity = clean(row.cells[column]?.textContent);
+        return POSITIVE_QUANTITY.test(quantity) ? packingLine(row, quantity) : "";
+      });
+      if (lines.length && lines.every(Boolean)) notes.push(lines.join("\n"));
+    }
+    return notes.length === 1 ? notes[0] : "";
+  }
+
   function visiblePackingNote(container) {
+    const table = tablePackingNote(container);
+    if (table) return table;
+
     let rows = Array.from(container.querySelectorAll("[data-transaction-id]"));
     if (!rows.length) {
-      const links = Array.from(container.querySelectorAll('a[href*="/listing/"]'));
-      rows = [...new Set(links.map(link => link.closest("li,article")).filter(Boolean))];
+      const links = Array.from(container.querySelectorAll(ITEM_LINK));
+      // Etsy's overview uses one product card per transaction. Keep each
+      // quantity with its own link, even when two rows share a listing.
+      rows = [...new Set(links.map(link => link.closest(".flag") || link.closest("li,article"))
+        .filter(row => row && container.contains(row)))];
     }
-    const lines = rows.map((row) => {
-      const link = Array.from(row.querySelectorAll('a[href*="/listing/"]')).find(
-        link => clean(link.textContent || link.getAttribute("aria-label"))
-      );
-      const title = clean(link?.textContent || link?.getAttribute("aria-label"));
-      const quantity = row.innerText?.match(/(?:Menge|Stückzahl|Quantity|Qty)\s*:?\s*(\d+)/i)?.[1];
-      if (!title || !quantity) return "";
-      const variant = Array.from(row.innerText.matchAll(/(?:Farbe|Color|Größe|Size|Variante|Style|Modell)\s*:\s*([^\n]+)/gi), m => clean(m[1]));
-      return [quantity + " × " + title, ...variant].join(" · ");
-    });
+    const lines = rows.map(row => packingLine(row));
     return lines.every(Boolean) ? lines.join("\n") : "";
+  }
+
+  function explicitOrderID(url) {
+    const parsed = new URL(url);
+    return parsed.searchParams.get("order_id") || parsed.searchParams.get("receipt_id") ||
+      parsed.pathname.match(/(?:orders?|receipts?)\/(\d{4,})(?:\/|$)/i)?.[1] || "";
+  }
+
+  function detailPackingNote(document, orderID, url) {
+    if (!/^\d{4,}$/.test(orderID) || explicitOrderID(url) !== orderID) return "";
+    // The full Etsy detail drawer exposes its quantity table in a tab panel
+    // beside the order overview. Never read overview cards as a detail fallback.
+    const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+    const notes = panels.map(tablePackingNote).filter(Boolean);
+    return notes.length === 1 ? notes[0] : "";
   }
 
   function extractOrder(document, url = document.location.href) {
@@ -283,7 +340,8 @@
     if (!isCompleteAddress(recipient) && !details.hasOtherOrder) {
       recipient = documents.map(data => findAddressInData(data)).find(isCompleteAddress);
     }
-    const packingNote = details.packingNote || (panel ? visiblePackingNote(panel) : "");
+    const packingNote = details.packingNote || detailPackingNote(document, orderID, url) ||
+      (panel ? visiblePackingNote(panel) : "");
     return {
       version: 1,
       orderID,
@@ -353,16 +411,23 @@
 
   async function loadSelectedDetails(order) {
     // Read the same seller page as opening the detail link interactively.
-    const response = await fetch(order.sourceURL, { credentials: "same-origin", mode: "same-origin" });
-    if (!response.ok) throw new Error("Bestelldetails konnten nicht geladen werden.");
-    const doc = new DOMParser().parseFromString(await response.text(), "text/html");
     const id = order.orderID;
-    const panel = doc.querySelector(`[data-order-id="${id}"],[data-receipt-id="${id}"]`);
-    const [resolved] = selectionOrders(doc, new Map([[id, panel]]), order.sourceURL);
-    if (!isCompleteAddress(resolved.recipient)) {
-      throw new Error(`Adresse zu #${id} fehlt. Öffne die Bestelldetails und wähle „Zum Sammeldruck“.`);
+    const url = new URL(order.sourceURL);
+    url.searchParams.delete("receipt_id");
+    url.searchParams.set("order_id", id);
+    const response = await fetch(url.href, { credentials: "same-origin", mode: "same-origin" });
+    if (!response.ok || explicitOrderID(response.url) !== id) {
+      throw new Error("Bestelldetails konnten nicht geladen werden.");
     }
-    return { ...resolved, packingNote: resolved.packingNote || order.packingNote };
+    const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+    const panel = doc.querySelector(`[data-order-id="${id}"],[data-receipt-id="${id}"]`);
+    const [resolved] = selectionOrders(doc, new Map([[id, panel]]), response.url);
+    const recipient = isCompleteAddress(order.recipient) ? order.recipient : resolved.recipient;
+    if (!isCompleteAddress(recipient)) {
+      throw new Error(`Adresse zu #${id} fehlt. Öffne die Bestelldetails und versuche es erneut.`);
+    }
+    return { ...order, recipient, packingNote: order.packingNote ||
+      detailPackingNote(doc, id, response.url) || resolved.packingNote };
   }
 
   function buildBatchURL(orders) {

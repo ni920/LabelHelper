@@ -12,7 +12,8 @@ const recipient = {
   postalCode: "66740", city: "Saarlouis", state: "", country: "Deutschland"
 };
 
-function install({ complete = true } = {}) {
+function install({ complete = true, note = "1 × Testartikel · Gold", selected = false, detailsFail = false } = {}) {
+  let detailReads = 0;
   const roots = new Map();
   const timers = [];
   const toast = { hidden: true, dataset: {} };
@@ -40,11 +41,22 @@ function install({ complete = true } = {}) {
     document, location,
     LabelHelperEtsy: {
       ...api,
+      selectedOrderRows: () => selected ? new Map([["1234567890", {}]]) : new Map(),
+      selectionOrders: () => [{
+        version: 1, orderID: "1234567890", recipient: complete ? recipient : null, packingNote: note,
+        sourceURL: location.href
+      }],
+      async loadSelectedDetails(order) {
+        detailReads += 1;
+        if (detailsFail) throw new Error("Details fehlen");
+        return { ...order, recipient, packingNote: "2 × Testartikel · Blau" };
+      },
       extractOrder() {
         extractions += 1;
         return {
           version: 1, orderID: "1234567890",
           recipient: complete ? recipient : { ...recipient, street1: "" },
+          packingNote: note,
           sourceURL: location.href
         };
       }
@@ -59,7 +71,8 @@ function install({ complete = true } = {}) {
   vm.runInContext(contentScript, context);
   return {
     roots, toast, caption, button, location, timers,
-    click: () => click(), mutate: () => mutation(), extractions: () => extractions
+    click: () => click(), mutate: () => mutation(), extractions: () => extractions,
+    detailReads: () => detailReads
   };
 }
 
@@ -121,4 +134,32 @@ test("manifest loads the parser before the UI on each supported order route", ()
   for (const file of [...manifest.content_scripts[0].js, ...Object.values(manifest.icons)]) {
     assert.equal(fs.existsSync(path.join(directory, file)), true, `Missing extension resource: ${file}`);
   }
+});
+
+test("loads missing packing notes even with a complete address for single and batch imports", async () => {
+  for (const selected of [false, true]) {
+    const page = install({ selected, note: "" });
+    await page.click();
+    assert.equal(page.detailReads(), 1);
+    assert.equal(new URL(page.location.href).protocol, "https:");
+    assert.match(page.toast.textContent, /erneut/);
+    await page.click();
+    const url = new URL(page.location.href);
+    const payload = JSON.parse(Buffer.from(url.searchParams.get("payload"), "base64url"));
+    assert.equal(url.hostname, selected ? "etsy-orders" : "etsy-order");
+    assert.equal((selected ? payload.orders[0] : payload).packingNote, "2 × Testartikel · Blau");
+    assert.equal(page.detailReads(), 1);
+  }
+});
+
+test("reports a missing note without losing the known address, and rejects an incomplete batch address", async () => {
+  const page = install({ selected: true, note: "", detailsFail: true });
+  await page.click();
+  assert.match(page.toast.textContent, /Packhinweis/);
+  await page.click();
+  assert.equal(new URL(page.location.href).protocol, "munbyn-labeler:");
+  const blocked = install({ selected: true, complete: false, note: "", detailsFail: true });
+  await blocked.click();
+  assert.equal(new URL(blocked.location.href).protocol, "https:");
+  assert.equal(blocked.toast.dataset.kind, "error");
 });

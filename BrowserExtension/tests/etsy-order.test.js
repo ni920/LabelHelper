@@ -14,9 +14,9 @@ function documentFixture({ scripts = [], addressLines = [], text = "" } = {}) {
   return {
     body: { innerText: text },
     querySelectorAll(selector) {
-      return selector.startsWith("script")
-        ? scripts.map((textContent) => ({ textContent }))
-        : addressLines.length ? [{ textContent: "Versand an", parentElement: container }] : [];
+      if (selector.startsWith("script")) return scripts.map(textContent => ({ textContent }));
+      return selector.startsWith("h1,") && addressLines.length
+        ? [{ textContent: "Versand an", parentElement: container }] : [];
     }
   };
 }
@@ -158,7 +158,7 @@ test("keeps address, quantities and variants with the explicitly selected order"
 
 test("reads visible quantity and colour inside the selected order panel", () => {
   const document = documentFixture({ addressLines: ["Versand an", "Test", "Weg 1", "12345 Test"] });
-  const row = { innerText: "Capy\nMenge: 2\nFarbe: Gold", querySelectorAll: () => [{ textContent: "Capy" }] };
+  const row = { innerText: "Capy\nMenge: 2\nFarbe: Gold", querySelectorAll: s => s.startsWith("a[") ? [{ textContent: "Capy" }] : [] };
   const panel = { querySelectorAll: selector => selector === "[data-transaction-id]" ? [row] : document.querySelectorAll(selector) };
   document.querySelector = () => panel;
   assert.equal(extractOrder(document, "https://www.etsy.com/your/orders/12345").packingNote, "2 × Capy · Gold");
@@ -183,4 +183,65 @@ test("batch selection resolves only checked order rows and preserves their order
   assert.equal(link.hostname, "etsy-orders");
   assert.deepEqual(JSON.parse(Buffer.from(link.searchParams.get("payload"), "base64url")).orders, orders);
   assert.throws(() => api.buildBatchURL([{ packingNote: "A".repeat(65536) }]), /zu groß/);
+});
+
+test("reads transaction cards with separate quantity and variant columns in the Etsy overview", () => {
+  const api = require("../etsy-order.js");
+  const field = (label, value) => ({ children: [{ textContent: label }, { textContent: value }] });
+  function card(title, fields) {
+    const link = { textContent: title, closest: selector => selector === ".flag" ? row : null };
+    const row = { querySelectorAll: selector => selector === "li" ? fields : selector.startsWith("a[") ? [link] : [] };
+    return { row, link };
+  }
+  const first = card("Modell A", [field("Stückzahl", "2")]);
+  const second = card("Modell A", [field("Stückzahl", "1"), field("Anhänger Farbe", "Gold")]);
+  const row = {
+    contains: node => [first.row, second.row].includes(node),
+    querySelectorAll: s => s.startsWith("a[") ? [first.link, second.link] : []
+  };
+  const doc = documentFixture();
+  const [selected] = api.selectionOrders(doc, new Map([["12345", row]]), "https://www.etsy.com/your/orders/sold");
+  assert.equal(selected.packingNote, "2 × Modell A\n1 × Modell A · Gold");
+});
+
+test("reads the detail table only for the requested order", async t => {
+  const { loadSelectedDetails } = require("../etsy-order.js");
+  const field = (label, value) => ({ children: [{ textContent: label }, { textContent: value }] });
+  const cell = (textContent, column = false) => ({ textContent, getAttribute: name => column && name === "scope" ? "col" : null });
+  const header = { cells: [cell("Artikel", true), cell("Stückzahl", true), cell("Preis", true)], querySelector: () => null };
+  function item(title, quantity, fields) {
+    const link = { textContent: title };
+    return {
+      cells: [cell(title), cell(quantity), cell("5,00 €")],
+      querySelector: selector => selector.startsWith("a[") ? link : null,
+      querySelectorAll: selector => selector === "li" ? fields : selector.startsWith("a[") ? [link] : []
+    };
+  }
+  const qtyTable = { rows: [header, item("Modell A", "2", []), item("Modell B", "1", [field("Anhänger Farbe", "Blau")])] };
+  const tabPanel = { querySelectorAll: selector => selector === "table" ? [qtyTable] : [] };
+  const doc = documentFixture({ text: "Bestellung #12345" });
+  doc.querySelector = () => null;
+  const originalQuery = doc.querySelectorAll.bind(doc);
+  doc.querySelectorAll = selector => selector === '[role="tabpanel"]' ? [tabPanel] : originalQuery(selector);
+  const detailURL = "https://www.etsy.com/your/orders/sold?order_id=12345";
+  const expected = "2 × Modell A\n1 × Modell B · Blau";
+  assert.equal(extractOrder(doc, detailURL).packingNote, expected);
+  assert.equal(extractOrder(doc, "https://www.etsy.com/your/orders/sold").packingNote, "");
+
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, detailURL);
+    assert.deepEqual(options, { credentials: "same-origin", mode: "same-origin" });
+    return { ok: true, url, text: async () => "" };
+  });
+  const oldParser = globalThis.DOMParser;
+  t.after(() => { globalThis.DOMParser = oldParser; });
+  globalThis.DOMParser = class { parseFromString() { return doc; } };
+  const recipient = parseAddressLines(["Versand an", "Test", "Weg 1", "12345 Test", "Deutschland"]);
+  const order = { orderID: "12345", sourceURL: detailURL, recipient, packingNote: "" };
+  const result = await loadSelectedDetails(order);
+  assert.equal(result.packingNote, expected);
+  assert.equal(result.recipient, recipient);
+
+  doc.querySelectorAll = selector => selector === '[role="tabpanel"]' ? [tabPanel, tabPanel] : originalQuery(selector);
+  assert.equal(extractOrder(doc, detailURL).packingNote, "");
 });

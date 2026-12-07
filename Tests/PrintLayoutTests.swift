@@ -30,7 +30,15 @@ struct PrintLayoutTests {
         let recipient = RecipientAddress(name: "Test", street1: "Weg 1", postalCode: "12345", city: "Stadt", country: "DE")
         let orders = ["1", "2", "3"].map { BatchOrder(orderID: $0, recipient: recipient, packingNote: "Capy") }
         let batch = OrderBatchStore(directory: directory)
-        try require(batch.add(orders + [orders[0]]) && batch.orders.count == 3, "Batch duplicated an order")
+        var withoutNote = orders[0]
+        withoutNote.packingNote = ""
+        try require(batch.add([withoutNote] + orders) && batch.orders.count == 3, "Batch duplicated an order")
+        try require(batch.orders.first?.packingNote == "Capy", "Reimport lost the missing packing note")
+        batch.updatePackingNote("2 × Musterfigur · Gold", for: orders[0].id)
+        try require(batch.add([orders[0]]), "Reimport failed")
+        let packingNote = OrderBatchStore(directory: directory).orders[0].packingNote
+        try require(packingNote == "2 × Musterfigur · Gold", "Edited packing note was overwritten or not saved")
+        try checkPackingNoteJob(recipient: recipient, note: packingNote, directory: directory)
         var sent: [String] = []
         var acknowledge: ((Result<Void, Error>) -> Void)?
         let prepare: OrderBatchStore.Prepare = { order in
@@ -42,6 +50,8 @@ struct PrintLayoutTests {
         batch.start(prepare: prepare)
         batch.start(prepare: prepare)
         try require(sent == ["1"], "Batch sent overlapping print jobs")
+        batch.updatePackingNote("Geändert", for: orders[0].id)
+        try require(batch.orders.first?.packingNote == packingNote, "A sent order's packing note was edited")
         let interrupted = OrderBatchStore(directory: directory)
         try require(interrupted.orders.map(\.submitted) == [true, false, false] && !interrupted.running,
                     "Restart lost the handoff or restarted the printer")
@@ -58,6 +68,27 @@ struct PrintLayoutTests {
         acknowledge?(.success(()))
         while reopened.running { await Task.yield() }
         try require(reopened.orders.map(\.orderID) == ["2"], "Review entry lost after finishing remaining batch")
+    }
+
+    private static func checkPackingNoteJob(recipient: RecipientAddress, note: String, directory: URL) throws {
+        let sender = SenderAddress(name: "Test Shop", street: "Musterweg 1", postalCode: "12345", city: "Teststadt", country: "DE")
+        let addressFormat = EtsyAddressLabelWriter.continuousFormat(recipient: recipient, sender: sender)
+        let settings = LetterReviewSettings(recipient: recipient, sender: sender, stamp: nil, needsStamp: false,
+            combined: .standard, stampPlacement: .standard, design: .standard, addressFormat: addressFormat,
+            stampFormat: .shipping100x150, continuous: true, additionalFeedMM: 0, packingNote: note)
+        let plan = try LetterPrintPlan.make(for: settings)
+        let label = plan.pages[0]
+        try require(plan.pages.count == 1 && label.format.includesCutGuide, "Packing strip must share the address job and its cut line")
+        let pdf = directory.appendingPathComponent("packing-note.pdf")
+        try label.pdf.write(to: pdf, options: .atomic)
+        let text = PDFDocument(url: pdf)?.page(at: 0)?.string ?? ""
+        try require(text.contains(note), "Packing note was lost between batch and print PDF")
+        let raster = try LabelRenderer.render(url: pdf, format: label.format)
+        try require(label.image.size.height == CGFloat(raster.height), "Preview truncated the print job")
+        let contentEnd = addressFormat.heightDots + Int(ContinuousLabelCutGuide.extraLengthMM * LabelFormat.dotsPerMillimeter)
+        try require(raster.bitmap.dropFirst(contentEnd * raster.bytesPerRow).contains { $0 != 0 }, "No printed packing note below the cut line")
+        let sections = MunbynRW403BProtocol.printSections(raster: raster)
+        try require(sections.reduce(0) { $0 + $1.uncompressedLength } == raster.bitmap.count, "Printer data truncated the strip")
     }
 
     private static func runTests() throws {

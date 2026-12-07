@@ -5,7 +5,7 @@ struct BatchOrder: Identifiable, Codable, Equatable {
     var id = UUID()
     let orderID: String
     let recipient: RecipientAddress
-    let packingNote: String
+    var packingNote: String
     var submitted = false
 
     func matches(_ other: Self) -> Bool {
@@ -42,13 +42,35 @@ final class OrderBatchStore: ObservableObject {
     func add(_ additions: [BatchOrder]) -> Bool {
         guard !running, storageError == nil else { return false }
         var updated = orders
-        for entry in additions where !updated.contains(where: { $0.matches(entry) }) {
-            updated.append(entry)
+        var enriched = 0
+        for entry in additions {
+            if let index = updated.firstIndex(where: { $0.matches(entry) }) {
+                if !updated[index].submitted, updated[index].packingNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   !entry.packingNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    updated[index].packingNote = entry.packingNote
+                    enriched += 1
+                }
+            } else {
+                updated.append(entry)
+            }
         }
         let count = updated.count - orders.count
-        guard save(updated) else { return false }
-        message = count == 0 ? "Bereits im Sammeldruck." : "\(count) hinzugefügt · \(updated.count) im Sammeldruck."
+        guard updated == orders || save(updated) else { return false }
+        if count > 0 {
+            message = "\(count) hinzugefügt · \(updated.count) im Sammeldruck."
+        } else {
+            message = enriched > 0 ? "\(enriched) Packhinweise ergänzt." : "Bereits im Sammeldruck."
+        }
         return true
+    }
+
+    func updatePackingNote(_ note: String, for id: UUID) {
+        guard !running, storageError == nil,
+              let index = orders.firstIndex(where: { $0.id == id && !$0.submitted }),
+              orders[index].packingNote != note else { return }
+        var updated = orders
+        updated[index].packingNote = note
+        _ = save(updated)
     }
 
     func remove(_ id: UUID) {

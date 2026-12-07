@@ -7,7 +7,7 @@ Menge, Artikel und Variante erscheinen bei Briefen auf Endlosrolle als abtrennba
 
 ## Mehrere Bestellungen übernehmen
 
-Markiere auf der Etsy-Bestellseite die gewünschten Bestellungen. Der Button der Erweiterung zeigt die Anzahl an, etwa **3 zum Sammeldruck**. Er übernimmt die Auswahl in Label Helper ab 0.10.1. Wenn Etsy die Adressen erst in den Bestelldetails zeigt, lädt die Erweiterung sie nach und bittet um einen zweiten Klick. Sind Adressen weiterhin unvollständig, nennt sie die betroffene Bestellung. In der App prüfst du die Sammlung und startest den Briefdruck.
+Markiere auf der Etsy-Bestellseite die gewünschten Bestellungen. Der Button der Erweiterung zeigt die Anzahl an, etwa **3 zum Sammeldruck**. Er übernimmt die Auswahl in Label Helper ab 0.10.1. Fehlen Adressen oder Packhinweise in der Übersicht, versucht die Erweiterung, sie aus den Bestelldetails nachzuladen. Klicke anschließend ein zweites Mal. Sind Adressen weiterhin unvollständig, nennt sie die betroffene Bestellung. Einen fehlenden Packhinweis kannst du beim Druck auf Endlosrolle in der App ergänzen.
 
 ## Welchen Weg soll ich nehmen?
 

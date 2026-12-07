@@ -89,12 +89,13 @@ struct LetterReviewView: View {
             }
 
             if settings.continuous {
-                DisclosureGroup("Packhinweis") {
-                    TextField("Zum Beispiel 1 × Capy Gold", text: $appStore.packingNote, axis: .vertical)
-                        .lineLimit(1...6)
-                        .textFieldStyle(.roundedBorder)
-                        .padding(.top, 6)
+                if appStore.activeBrowserOrder != nil || appStore.activeCSVOrderID != nil {
+                    packingNoteField
+                } else {
+                    DisclosureGroup("Packhinweis") { packingNoteField.padding(.top, 6) }
                 }
+            } else if !settings.packingNote.isEmpty {
+                Text("Packhinweis auf Endlosrolle drucken").font(.callout).foregroundStyle(.secondary)
             }
             DisclosureGroup("Frankierung ändern") {
                 Form {
@@ -114,6 +115,15 @@ struct LetterReviewView: View {
             }
         }
         .disabled(appStore.shippingBusy)
+    }
+
+    private var packingNoteField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Packhinweis").font(.headline)
+            TextField("Zum Beispiel 1 × Capy Gold", text: $appStore.packingNote, axis: .vertical)
+                .lineLimit(1...6)
+                .textFieldStyle(.roundedBorder)
+        }
     }
 
     @ViewBuilder private var addressEditorActions: some View {

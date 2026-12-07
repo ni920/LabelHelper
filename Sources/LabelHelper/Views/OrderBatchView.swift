@@ -34,7 +34,17 @@ struct OrderBatchView: View {
                             Text(entry.recipient.name).font(.headline)
                             Text("#\(entry.orderID) · \(entry.recipient.lines.dropFirst().joined(separator: ", "))")
                                 .font(.callout).foregroundStyle(.secondary)
-                            if !entry.packingNote.isEmpty { Text(entry.packingNote).font(.callout) }
+                            if appStore.labelStockMode == .continuous100 && !batch.running && !entry.submitted {
+                                TextField("Packhinweis ergänzen", text: Binding(
+                                    get: { batch.orders.first { $0.id == entry.id }?.packingNote ?? entry.packingNote },
+                                    set: { batch.updatePackingNote($0, for: entry.id) }
+                                ), axis: .vertical)
+                                .lineLimit(1...4)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityLabel("Packhinweis für Bestellung \(entry.orderID)")
+                            } else if !entry.packingNote.isEmpty {
+                                Text(entry.packingNote).font(.callout)
+                            }
                             if entry.submitted && !batch.running {
                                 Label("Auftrag im Label-Verlauf prüfen", systemImage: "exclamationmark.circle")
                             }
@@ -53,6 +63,10 @@ struct OrderBatchView: View {
                 }
             }
             if count > 0 && !batch.running {
+                if appStore.labelStockMode != .continuous100 && batch.orders.contains(where: { !$0.packingNote.isEmpty && !$0.submitted }) {
+                    Text("Packhinweise werden auf Endlosrolle unter der Schnittlinie gedruckt.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 HStack {
                     Toggle("Mit Briefmarke", isOn: $withPostage)
                     if withPostage && !amounts.isEmpty {

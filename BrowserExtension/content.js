@@ -42,40 +42,51 @@
     const caption = button.querySelector("span");
     try {
       const rows = selectedRows();
+      const key = selectionKey(rows);
+      const isBatch = rows.size > 0;
+      const buildLink = orders => isBatch ? api.buildBatchURL(orders) : api.buildAppURL(orders[0]);
       let link;
-      if (rows.size) {
-        const key = selectionKey(rows);
-        if (preparedSelection?.key === key) {
-          link = preparedSelection.link;
-          preparedSelection = null;
-        } else {
-          const orders = api.selectionOrders(document, rows, location.href);
-          if (orders.some(order => !api.isCompleteAddress(order.recipient))) {
-            button.disabled = true;
-            caption.textContent = "Lade Bestelldetails …";
-            // Keep requests sequential and obtain a fresh user click for the
-            // external app link after loading (also required by Safari).
-            for (let i = 0; i < orders.length; i++) {
-              if (!api.isCompleteAddress(orders[i].recipient)) orders[i] = await api.loadSelectedDetails(orders[i]);
-            }
-            if (selectionKey(selectedRows()) !== key) throw new Error("Die Auswahl hat sich geändert. Bitte erneut prüfen.");
-            preparedSelection = { key, link: api.buildBatchURL(orders) };
-            button.disabled = false;
-            caption.textContent = `${orders.length} zum Sammeldruck`;
-            showToast(shadow, "Bestelldetails geladen. Klicke zum Übernehmen erneut.", "success");
-            return;
-          }
-          link = api.buildBatchURL(orders);
-        }
-        showToast(shadow, "Die Auswahl wird im Sammeldruck geöffnet.", "success");
+      let missingNote;
+      if (preparedSelection?.key === key) {
+        ({ link, missingNote } = preparedSelection);
+        preparedSelection = null;
       } else {
-        const order = api.extractOrder(document, location.href);
-        if (!api.isCompleteAddress(order.recipient)) {
+        const orders = isBatch ? api.selectionOrders(document, rows, location.href) : [api.extractOrder(document, location.href)];
+        if (!isBatch && !api.isCompleteAddress(orders[0].recipient)) {
           throw new Error("Empfängeradresse nicht gefunden. Bitte zuerst die Bestelldetails mit der Versandadresse öffnen.");
         }
-        link = api.buildAppURL(order);
-        showToast(shadow, `Bestellung #${order.orderID} wird in Label Helper geöffnet.`, "success");
+        const needsDetails = order => !api.isCompleteAddress(order.recipient) ||
+          (!order.packingNote && /^\d{4,}$/.test(order.orderID));
+        if (orders.some(needsDetails)) {
+          button.disabled = true;
+          caption.textContent = "Lade Bestelldetails …";
+          // Keep requests sequential and retain a fresh user gesture for
+          // launching the app after the Etsy page has returned.
+          for (let i = 0; i < orders.length; i++) {
+            const order = orders[i];
+            if (!needsDetails(order)) continue;
+            try {
+              orders[i] = await api.loadSelectedDetails(order);
+            } catch (error) {
+              if (!api.isCompleteAddress(order.recipient)) throw error;
+            }
+          }
+          if (selectionKey(selectedRows()) !== key) throw new Error("Die Auswahl hat sich geändert. Bitte erneut prüfen.");
+          missingNote = orders.some(order => !order.packingNote);
+          preparedSelection = { key, link: buildLink(orders), missingNote };
+          button.disabled = false;
+          updateCaption(button);
+          showToast(shadow, missingNote
+            ? "Packhinweis nicht für alle Bestellungen erkannt. Klicke erneut und ergänze ihn bei Bedarf in Label Helper."
+            : "Bestelldetails geladen. Klicke zum Übernehmen erneut.", missingNote ? "info" : "success");
+          return;
+        }
+        link = buildLink(orders);
+        missingNote = orders.some(order => !order.packingNote);
       }
+      showToast(shadow, missingNote ? "Packhinweis bei Bedarf in Label Helper ergänzen."
+        : isBatch ? "Die Auswahl wird im Sammeldruck geöffnet." : "Die Bestellung wird in Label Helper geöffnet.",
+      missingNote ? "info" : "success");
       button.disabled = true;
       caption.textContent = "Wird übertragen …";
       location.href = link;
