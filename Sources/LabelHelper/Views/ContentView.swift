@@ -1,6 +1,5 @@
 import LabelCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 private enum SidebarSelection: String, CaseIterable, Identifiable {
     case printer
@@ -27,7 +26,6 @@ private enum SidebarSelection: String, CaseIterable, Identifiable {
 }
 
 struct ContentView: View {
-    @Environment(\.openWindow) private var openWindow
     @EnvironmentObject private var appStore: AppStore
     @State private var journey = GuidedShippingJourney()
     @State private var selection: SidebarSelection? = .printer
@@ -58,49 +56,24 @@ struct ContentView: View {
         }
         .fileImporter(
             isPresented: $appStore.showImporter,
-            allowedContentTypes: [.pdf, .png, .jpeg],
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls): appStore.importFiles(urls, presentPreview: !appStore.guidedMode)
-            case .failure(let error): appStore.lastMessage = error.localizedDescription
-            }
-        }
-        .fileImporter(
-            isPresented: $appStore.showPostageImporter,
-            allowedContentTypes: [.pdf],
-            allowsMultipleSelection: false
-        ) { result in
-            switch result {
-            case .success(let urls):
-                if let url = urls.first { appStore.importPostageBundle(url) }
-            case .failure(let error): appStore.lastMessage = error.localizedDescription
-            }
-        }
-        .fileImporter(
-            isPresented: $appStore.showEtsyImporter,
-            allowedContentTypes: [.commaSeparatedText],
-            allowsMultipleSelection: false
-        ) { result in
-            switch result {
-            case .success(let urls):
-                if let url = urls.first { appStore.loadEtsyCSV(url) }
-            case .failure(let error): appStore.lastMessage = error.localizedDescription
-            }
-        }
-        .sheet(isPresented: $appStore.showEtsyImportReview) {
+            allowedContentTypes: appStore.fileImport?.contentTypes ?? [.pdf],
+            allowsMultipleSelection: appStore.fileImport?.allowsMultipleSelection ?? false,
+            onCompletion: { appStore.finishFileImport($0) },
+            onCancellation: { appStore.finishFileImport() }
+        )
+        .sheet(isPresented: $appStore.showEtsyImportReview, onDismiss: appStore.importSheetDismissed) {
             EtsyImportView(appStore: appStore)
         }
-        .sheet(isPresented: $appStore.showBrowserOrderReview) {
+        .sheet(isPresented: $appStore.showBrowserOrderReview, onDismiss: appStore.importSheetDismissed) {
             BrowserOrderReviewView(appStore: appStore)
         }
-        .sheet(item: $appStore.previewJob) { job in
+        .sheet(item: $appStore.previewJob, onDismiss: appStore.importSheetDismissed) { job in
             PrintPreviewView(appStore: appStore, job: job)
         }
-        .sheet(item: $appStore.postagePreview) { batch in
+        .sheet(item: $appStore.postagePreview, onDismiss: appStore.importSheetDismissed) { batch in
             PostagePrintPreviewView(appStore: appStore, bluetooth: appStore.bluetooth, batch: batch)
         }
-        .sheet(item: $appStore.letterFlowPreview) { flow in
+        .sheet(item: $appStore.letterFlowPreview, onDismiss: appStore.importSheetDismissed) { flow in
             LetterFlowView(appStore: appStore, store: appStore.letterFlows, controller: appStore.letterFlowController,
                            bluetooth: appStore.bluetooth, initialFlow: flow)
         }
@@ -116,6 +89,15 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(appStore.lastMessage ?? "Die CSV-Datei konnte nicht importiert werden.")
+        }
+        .onChange(of: appStore.printInProgress || appStore.printingPostageBatch) { _, busy in
+            if !busy { appStore.presentNextImport() }
+        }
+        .onReceive(appStore.letterFlowController.$activeFlowID.receive(on: DispatchQueue.main)) { activeFlow in
+            if activeFlow == nil { appStore.presentNextImport() }
+        }
+        .onChange(of: appStore.showEtsyImportError) { _, presented in
+            if !presented { appStore.presentNextImport() }
         }
         .onChange(of: appStore.shippingImportSequence) { _, _ in
             selection = .printer
@@ -138,27 +120,28 @@ struct ContentView: View {
             appStore.lastMessage = nil
         }
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                if selection == .printer {
-                    Picker("Bedienmodus", selection: $appStore.guidedMode) {
-                        Text("Geführt").tag(true)
-                        Text("Direkt").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .help("Geführt: Schritt für Schritt. Direkt: alle Versandfelder zusammen.")
-                }
-            }
             ToolbarItemGroup(placement: .primaryAction) {
-                Menu("Importieren") {
-                    Button("PDF oder Bild …", action: appStore.requestLabelImport)
-                    Button("Etsy-Adresse aus CSV …") { appStore.showEtsyImporter = true }
-                    Button("Browser-Erweiterung einrichten …") { openWindow(id: "browser-extension-setup") }
-                    Button("Briefmarken-Bündel …") { appStore.showPostageImporter = true }
-                }
-                .accessibilityLabel("Importieren")
-                .help("Etikett, Briefmarken oder Etsy-Adressen importieren")
+                ShipmentImportMenu(appStore: appStore, includesExtensionSetup: true)
                 PrinterConnectionView(appStore: appStore, bluetooth: appStore.bluetooth, handlesMenuRequests: true)
             }
         }
+    }
+}
+
+struct ShipmentImportMenu: View {
+    @Environment(\.openWindow) private var openWindow
+    let appStore: AppStore
+    var includesExtensionSetup = false
+
+    var body: some View {
+        Menu("Importieren") {
+            Button("PDF oder Bild …", action: appStore.requestLabelImport)
+            Button("Etsy-Adresse aus CSV …") { appStore.requestFileImport(.etsyCSV) }
+            Button("Briefmarken-Bündel …") { appStore.requestFileImport(.postage) }
+            if includesExtensionSetup {
+                Button("Browser-Erweiterung einrichten …") { openWindow(id: "browser-extension-setup") }
+            }
+        }
+        .help("Etikett, Briefmarken oder Etsy-Adressen importieren")
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import LabelCore
 import UniformTypeIdentifiers
@@ -19,6 +20,25 @@ final class AppStore: ObservableObject {
         }
     }
 
+    enum FileImport: Equatable {
+        case label, parcel, postage, etsyCSV
+
+        var contentTypes: [UTType] {
+            switch self {
+            case .label: [.pdf, .png, .jpeg]
+            case .parcel, .postage: [.pdf]
+            case .etsyCSV: [.commaSeparatedText]
+            }
+        }
+
+        var allowsMultipleSelection: Bool { self == .label }
+    }
+
+    private enum ImportRequest {
+        case file(FileImport)
+        case browser(BrowserOrderPayload)
+    }
+
     @Published var guidedMode: Bool {
         didSet { defaults.set(guidedMode, forKey: "guidedMode") }
     }
@@ -29,15 +49,15 @@ final class AppStore: ObservableObject {
     @Published private(set) var lastImportedLabelJobID: UUID?
     @Published private(set) var postageImportSucceeded = false
     @Published var showImporter = false
-    @Published var showPostageImporter = false
+    @Published private(set) var fileImport: FileImport?
+    private var pendingImports: [ImportRequest] = []
+    private var closingSheetForImport = false
     @Published var postagePreview: PostagePrintBatch?
     @Published var letterFlowPreview: LetterShipmentFlow?
     @Published var selectedLetterPostageID: String {
         didSet { defaults.set(selectedLetterPostageID, forKey: "selectedLetterPostageID") }
     }
-    @Published var letterWithPostage: Bool {
-        didSet { defaults.set(letterWithPostage, forKey: "letterWithPostage") }
-    }
+    @Published var letterWithPostage = true
     @Published var selectedPostageIDs: Set<String> = []
     @Published private(set) var postageImportSequence = 0
     @Published private(set) var printInProgress = false
@@ -47,7 +67,6 @@ final class AppStore: ObservableObject {
     private var postageBatchTotal = 0
     private var postageBatchCompleted = 0
     private var stopPostageBatch = false
-    @Published var showEtsyImporter = false
     @Published var showEtsyImportReview = false
     @Published var showEtsyImportError = false
     @Published var showBrowserOrderReview = false
@@ -114,7 +133,6 @@ final class AppStore: ObservableObject {
     @Published private(set) var incomingBrowserOrder: BrowserOrderPayload?
     @Published private(set) var activeBrowserOrder: BrowserOrderPayload?
     @Published private(set) var activeCSVOrderID: String?
-    @Published private(set) var browserImportSequence = 0
 
     let bluetooth = BluetoothPrinterService()
     let jobs: PrintJobStore
@@ -133,6 +151,7 @@ final class AppStore: ObservableObject {
         }
     )
     private let defaults: UserDefaults
+    private var postageObservation: AnyCancellable?
 
     private enum Keys {
         static let selectedFormatID = "selectedLabelFormatID"
@@ -166,7 +185,6 @@ final class AppStore: ObservableObject {
         }
         labelHistory = history
         guidedMode = defaults.object(forKey: "guidedMode") as? Bool ?? true
-        letterWithPostage = defaults.bool(forKey: "letterWithPostage")
         selectedLetterPostageID = defaults.string(forKey: "selectedLetterPostageID") ?? ""
         let initialShipmentKind = ShipmentKind(
             rawValue: defaults.string(forKey: Keys.selectedShipmentKind) ?? ""
@@ -195,6 +213,19 @@ final class AppStore: ObservableObject {
         lastMessage = applicationDataLocation.warning ?? (applicationDataLocation.migratedLegacyData
             ? "Die lokalen App-Daten wurden sicher in den neuen Label-Helper-Ordner verschoben."
             : nil)
+        postageObservation = postage.$entries.sink { [weak self] entries in
+            self?.selectAvailableLetterPostage(from: entries)
+        }
+    }
+
+    private func selectAvailableLetterPostage(from entries: [PostageStampStore.Entry]) {
+        let previous = entries.first { $0.id == selectedLetterPostageID }
+        guard previous?.status != .available else { return }
+
+        let available = entries.filter { $0.status == .available }
+        let replacement = available.first { $0.stamp.amount == previous?.stamp.amount } ?? available.first
+        let id = replacement?.id ?? ""
+        if selectedLetterPostageID != id { selectedLetterPostageID = id }
     }
 
     var canManageApplicationData: Bool {
@@ -275,13 +306,9 @@ final class AppStore: ObservableObject {
         )
     }
 
-    func importFiles(_ urls: [URL], presentPreview: Bool = true) {
+    private func importFiles(_ urls: [URL], asParcel: Bool) {
         var lastImportedJob: PrintJob?
         for url in urls {
-            if url.pathExtension.lowercased() == "csv" {
-                loadEtsyCSV(url)
-                continue
-            }
             if url.pathExtension.lowercased() == "pdf",
                (try? PostagePDFService.readStamps(from: url))?.isEmpty == false {
                 importPostageBundle(url)
@@ -289,28 +316,25 @@ final class AppStore: ObservableObject {
             }
             do {
                 // Imported artwork must not inherit a height measured from the address editor.
-                let importFormat = selectedLabelFormat.usesAutomaticHeight ? LabelFormat.continuousLetter100x55 : selectedLabelFormat
+                let format = asParcel ? LabelFormat.shipping100x150 : selectedLabelFormat
+                let importFormat = format.usesAutomaticHeight ? LabelFormat.continuousLetter100x55 : format
                 let job = try jobs.enqueue(url: url, labelFormat: importFormat)
                 recordImportedLabel(job)
                 selectedJobID = job.id
                 lastImportedJob = job
                 lastMessage = job.status == .printed
                     ? "Dieses Etikett wurde bereits gedruckt."
-                    : "\(url.lastPathComponent) ist druckbereit."
+                    : nil
             } catch {
                 lastMessage = "Import fehlgeschlagen: \(error.localizedDescription)"
             }
         }
 
         if let lastImportedJob {
+            if asParcel { selectedShipmentKind = .parcel }
             lastImportedLabelJobID = lastImportedJob.id
             labelImportSequence &+= 1
-        }
-        if presentPreview, let lastImportedJob {
-            // The file importer must finish dismissing before another sheet can open.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                self?.presentPrintPreview(lastImportedJob)
-            }
+            presentPrintPreview(lastImportedJob)
         }
     }
 
@@ -332,32 +356,90 @@ final class AppStore: ObservableObject {
 
     func handleIncomingURL(_ url: URL) {
         do {
-            let order = try BrowserOrderLink.decode(url)
+            enqueueImport(.browser(try BrowserOrderLink.decode(url)))
+        } catch {
+            lastMessage = "Browser-Import fehlgeschlagen: \(error.localizedDescription)"
+        }
+    }
+
+    func requestFileImport(_ kind: FileImport) {
+        enqueueImport(.file(kind))
+    }
+
+    private func enqueueImport(_ request: ImportRequest) {
+        pendingImports.append(request)
+        presentNextImport()
+    }
+
+    func presentNextImport() {
+        guard !pendingImports.isEmpty, canManageApplicationData,
+              fileImport == nil, !closingSheetForImport,
+              !showBrowserOrderReview, !showEtsyImportReview, !showEtsyImportError else { return }
+
+        if previewJob != nil || letterFlowPreview != nil || postagePreview != nil {
+            // The next presentation starts in the old sheet's onDismiss callback.
+            closingSheetForImport = true
+            previewJob = nil
+            letterFlowPreview = nil
+            postagePreview = nil
+            return
+        }
+
+        switch pendingImports.removeFirst() {
+        case .file(let kind):
+            fileImport = kind
+            showImporter = true
+        case .browser(let order):
             incomingBrowserOrder = order
             showBrowserOrderReview = true
-            browserImportSequence &+= 1
-            lastMessage = "Etsy-Bestellung #\(order.orderID) wurde aus dem Browser empfangen."
-            NSApp.activate(ignoringOtherApps: true)
-        } catch {
-            incomingBrowserOrder = nil
-            showBrowserOrderReview = false
-            lastMessage = "Browser-Import fehlgeschlagen: \(error.localizedDescription)"
+        }
+    }
+
+    func importSheetDismissed() {
+        closingSheetForImport = false
+        presentNextImport()
+    }
+
+    func finishFileImport(_ result: Result<[URL], Error>? = nil) {
+        guard let kind = fileImport else { return }
+        showImporter = false
+        // Allow the system open panel to dismiss before presenting a review or preview.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self else { return }
+            self.fileImport = nil
+            switch result {
+            case .success(let urls):
+                switch kind {
+                case .label, .parcel:
+                    self.importFiles(urls, asParcel: self.guidedMode || kind == .parcel)
+                case .postage:
+                    if let url = urls.first { self.importPostageBundle(url) }
+                case .etsyCSV:
+                    if let url = urls.first { self.loadEtsyCSV(url) }
+                }
+            case .failure(let error):
+                self.lastMessage = error.localizedDescription
+            case nil:
+                break
+            }
+            // A newly presented print preview stays open for this import.
+            if self.previewJob == nil { self.presentNextImport() }
         }
     }
 
     func acceptIncomingBrowserOrder(as shipmentKind: ShipmentKind) {
         guard let order = incomingBrowserOrder else { return }
+        letterWithPostage = true
+        selectedJobID = nil
         applyRecipient(order.recipient)
         activeBrowserOrder = order
         activeCSVOrderID = nil
         selectedShipmentKind = shipmentKind
         shippingImportSequence &+= 1
         incomingBrowserOrder = nil
+        lastMessage = nil
+        if shipmentKind == .parcel { pendingImports.insert(.file(.parcel), at: 0) }
         showBrowserOrderReview = false
-        browserImportSequence &+= 1
-        lastMessage = shipmentKind == .letter
-            ? "Etsy-Bestellung #\(order.orderID) wurde ins Briefformular übernommen."
-            : "Etsy-Bestellung #\(order.orderID) wurde übernommen. Jetzt das DHL-Paketlabel auswählen."
     }
 
     func dismissIncomingBrowserOrder() {
@@ -370,6 +452,8 @@ final class AppStore: ObservableObject {
         // Keep a continuous-stock test short even if the current task is a parcel.
         let testFormat = labelStockMode == .continuous100 ? LabelFormat.continuousLetter100x55 : selectedLabelFormat
         if labelStockMode == .continuous100 && !canPrintSelectedMaterialOverBluetooth {
+            printInProgress = true
+            defer { printInProgress = false }
             do {
                 try SystemPrinterService.print(
                     applyingMaterialCutGuide(to: LabelRenderer.testPattern(format: testFormat)),
@@ -421,6 +505,8 @@ final class AppStore: ObservableObject {
             }
         }
         if labelStockMode == .continuous100 && !canPrintSelectedMaterialOverBluetooth {
+            printInProgress = true
+            defer { printInProgress = false }
             jobs.update(job.id, status: .printing)
             lastMessage = "macOS-Systemdruck wird vorbereitet …"
             do {
@@ -547,7 +633,7 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func loadEtsyCSV(_ url: URL) {
+    private func loadEtsyCSV(_ url: URL) {
         let hasSecurityScopedAccess = url.startAccessingSecurityScopedResource()
         defer {
             if hasSecurityScopedAccess {
@@ -558,35 +644,25 @@ final class AppStore: ObservableObject {
         do {
             pendingEtsyOrders = try EtsyOrderCSVParser.parse(url: url)
             lastMessage = "\(pendingEtsyOrders.count) Etsy-Bestellungen wurden gefunden."
-            showEtsyImporter = false
-
-            // A file importer is itself a modal presentation. Opening the review
-            // sheet from its completion handler can otherwise be ignored by macOS
-            // while the file importer is still being dismissed.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                guard let self, !self.pendingEtsyOrders.isEmpty else { return }
-                self.showEtsyImportReview = true
-            }
+            showEtsyImportReview = !pendingEtsyOrders.isEmpty
         } catch {
             pendingEtsyOrders = []
-            let message = error.localizedDescription
-            lastMessage = "Etsy-Import fehlgeschlagen: \(message)"
-            showEtsyImporter = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                self?.showEtsyImportError = true
-            }
+            lastMessage = "Etsy-Import fehlgeschlagen: \(error.localizedDescription)"
+            showEtsyImportError = true
         }
     }
 
     func applyEtsyOrder(_ order: EtsyOrder) {
+        letterWithPostage = true
+        selectedJobID = nil
         applyRecipient(order.recipientAddress)
         activeBrowserOrder = nil
         activeCSVOrderID = order.id
-        shippingImportSequence &+= 1
         selectedShipmentKind = .letter
+        shippingImportSequence &+= 1
         showEtsyImportReview = false
         pendingEtsyOrders = []
-        lastMessage = "Die Adresse von \(order.recipientName) wurde ins Formular übernommen."
+        lastMessage = nil
     }
 
     func createManualAddressLabel() {
@@ -630,17 +706,9 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func requestLabelImport() {
-        if guidedMode { selectedShipmentKind = .parcel }
-        showImporter = true
-    }
+    func requestLabelImport() { requestFileImport(.label) }
 
-    func chooseDHLLabelImport() {
-        showEtsyImportReview = false
-        selectedShipmentKind = .parcel
-        lastMessage = "Das bei DHL gekaufte Versandlabel jetzt als PDF auswählen."
-        showImporter = true
-    }
+    func chooseDHLLabelImport() { requestFileImport(.parcel) }
 
     func presentPrintPreview(_ job: PrintJob) {
         if let id = job.letterFlowID {
@@ -669,6 +737,8 @@ final class AppStore: ObservableObject {
         guard !printInProgress, !printingPostageBatch, letterFlowController.activeFlowID == nil else { return }
         previewJob = nil
         letterFlowPreview = nil
+        selectedJobID = nil
+        letterWithPostage = true
         activeBrowserOrder = nil
         activeCSVOrderID = nil
         applyRecipient(RecipientAddress(name: "", street1: "", postalCode: "", city: "", country: ""))

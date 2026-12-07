@@ -57,16 +57,6 @@ struct PostageBundleView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Drucklayout")
-                    .font(.headline)
-                HStack(alignment: .bottom, spacing: 20) {
-                    PostageFormatControls(appStore: appStore, formatID: $formatID)
-                    Toggle("Schnittlinien", isOn: $cutGuides)
-                }
-            }
-            .disabled(busy)
-
             if store.entries.isEmpty {
                 ContentUnavailableView {
                     Label("Noch keine Briefmarken", systemImage: "rectangle.stack")
@@ -74,7 +64,7 @@ struct PostageBundleView: View {
                     Text("Importiere ein PDF-Bündel. Die App erkennt die Marken und ordnet deine Auswahl platzsparend an.")
                 } actions: {
                     Button("PDF-Bündel importieren …") {
-                        appStore.showPostageImporter = true
+                        appStore.requestFileImport(.postage)
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(busy)
@@ -130,7 +120,9 @@ struct PostageBundleView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(selected.isEmpty ? "Marken für den nächsten Druck auswählen" : "\(selected.count) Marken auf \(layout.sheets.count) Etikett\(layout.sheets.count == 1 ? "" : "en")")
                             .font(.headline)
-                        if !selected.isEmpty { Text("Bis zu \(layout.capacity) Marken pro Etikett · Originalgröße 100 %").foregroundStyle(.secondary) }
+                        if !selected.isEmpty && layout.capacity == 0 {
+                            SettingsLink { Text("Größeres Briefmarkenformat einstellen …") }
+                        }
                     }
                     Spacer()
                     Button("Druckvorschau erstellen") { appStore.preparePostageSheets(format: format, cutGuides: cutGuides) }
@@ -140,8 +132,6 @@ struct PostageBundleView: View {
             }
             if let message = appStore.lastMessage { Text(message).font(.callout).foregroundStyle(.secondary) }
             if let message = store.storageError { Text(message).font(.callout).foregroundStyle(.red) }
-            Text("Basis-Sendungsverfolgung: Bearbeitung im Briefzentrum, ohne Zustellnachweis.")
-                .font(.caption).foregroundStyle(.secondary)
             PostageMaterialRequirement(appStore: appStore, bluetooth: appStore.bluetooth)
         }
         .padding(24)
@@ -349,9 +339,6 @@ struct PostageBundleView: View {
 
     private func clearSelectionReferences(to ids: Set<String>) {
         appStore.selectedPostageIDs.subtract(ids)
-        if ids.contains(appStore.selectedLetterPostageID) {
-            appStore.selectedLetterPostageID = ""
-        }
     }
 
     private func usageDetail(_ entry: PostageStampStore.Entry) -> String? {

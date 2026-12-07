@@ -98,13 +98,13 @@ verbindet ihn nach Neustarts oder kurzen Unterbrechungen automatisch wieder.
 
 ## Versand vorbereiten
 
-Beim ersten Start ist der geführte Modus aktiv. Unter **Versenden** lässt sich
-jederzeit zwischen **Geführt** und **Direkt** wechseln.
+Die kompakte Versandansicht ist voreingestellt. Unter **Einstellungen → Allgemein**
+lässt sich bei Bedarf zur Ansicht mit geöffneten Eingabefeldern wechseln.
 
 | Aufgabe | Ablauf |
 | --- | --- |
-| **Brief** | Empfänger eingeben oder aus Etsy übernehmen, optional eine Internetmarke wählen, Vorschau prüfen und drucken |
-| **Paket** | Gekauftes DHL-PDF importieren, den automatisch erkannten 100 × 150-mm-Ausschnitt prüfen und drucken |
+| **Brief** | Empfänger eingeben oder aus Etsy übernehmen, vorgeschlagenes Porto und Vorschau prüfen, dann drucken |
+| **Paket** | Gekauftes DHL-PDF importieren. Die Druckvorschau öffnet sich direkt. |
 | **Briefmarken** | PDF-Bündel importieren, verfügbare Marken auswählen, platzsparendes Layout prüfen und drucken |
 | **Eigene Datei** | PDF, PNG oder JPEG importieren und proportional in das gewählte Format einpassen |
 

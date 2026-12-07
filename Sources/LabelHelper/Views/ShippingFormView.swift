@@ -42,7 +42,7 @@ struct ShippingFormView: View {
                             .font(.headline)
                         Spacer()
                         Button("Aus Etsy-CSV übernehmen …") {
-                            appStore.showEtsyImporter = true
+                            appStore.requestFileImport(.etsyCSV)
                         }
                     }
                     RecipientEditorView(appStore: appStore)
@@ -68,7 +68,7 @@ struct ShippingFormView: View {
                         Text("Zwei Etiketten in einem Ablauf: zuerst die Adresse, dann eine Briefmarke. Danach steht die Sendungsnummer zum Kopieren bereit.")
                             .font(.callout).foregroundStyle(.secondary)
                         Picker("Briefmarke", selection: $appStore.selectedLetterPostageID) {
-                            Text("Briefmarke auswählen …").tag("")
+                            if availableStamps.isEmpty { Text("Keine Briefmarke verfügbar").tag("") }
                             ForEach(availableStamps) { stamp in
                                 Text("\(stamp.amount) € · …\(stamp.id.suffix(8))").tag(stamp.id)
                             }
@@ -78,7 +78,7 @@ struct ShippingFormView: View {
                              : "Beide Etiketten: \(appStore.selectedLetterLabelFormat.sizeDescription). Bitte die für deinen Brief passende Frankierung auswählen.")
                             .font(.caption).foregroundStyle(.secondary)
                         if availableStamps.isEmpty {
-                            Button("Briefmarken-PDF importieren …") { appStore.showPostageImporter = true }
+                            Button("Briefmarken-PDF importieren …") { appStore.requestFileImport(.postage) }
                         }
                         PostageMaterialRequirement(appStore: appStore, bluetooth: appStore.bluetooth)
                     }
@@ -101,11 +101,6 @@ struct ShippingFormView: View {
                 .disabled(!appStore.recipientAddress.isComplete || !appStore.senderAddress.isComplete || busy ||
                     (appStore.letterWithPostage && !availableStamps.contains { $0.id == appStore.selectedLetterPostageID }))
             }
-        }
-        .onChange(of: availableStamps.map(\.id)) { _, ids in
-            guard !appStore.selectedLetterPostageID.isEmpty, !ids.contains(appStore.selectedLetterPostageID) else { return }
-            let oldAmount = postage.entries.first { $0.id == appStore.selectedLetterPostageID }?.stamp.amount
-            appStore.selectedLetterPostageID = availableStamps.first { $0.amount == oldAmount }?.id ?? ""
         }
     }
 

@@ -37,22 +37,6 @@ struct PrintPreviewView: View {
                 Divider()
 
                 LabeledContent("Druckformat", value: appStore.printedLabelFormat(job.resolvedLabelFormat).sizeDescription)
-                if appStore.labelStockMode == .continuous100 {
-                    LabeledContent("Material", value: "Endlosrolle")
-                    Label(
-                        bluetooth.supportsContinuousStock
-                            ? "Bluetooth mit Firmware \(bluetooth.firmwareVersion ?? "1.1.49"). Mit Schnittlinie und 2 mm Zugabe."
-                            : "Für Bluetooth den Drucker mit Firmware ab 1.1.49 verbinden. Alternativ über USB mit Medientyp Endlos/Continuous drucken.",
-                        systemImage: "info.circle"
-                    )
-                        .font(.callout)
-                }
-                DisclosureGroup("Druckeinstellungen") {
-                    LabeledContent("Auflösung", value: "203 dpi")
-                    LabeledContent("Druckdichte", value: "\(appStore.density)")
-                    LabeledContent("Geschwindigkeit", value: "\(appStore.speed)")
-                }
-
                 switch printPhase {
                 case .printed:
                     Label("Gedruckt", systemImage: "checkmark.circle.fill")
@@ -65,10 +49,7 @@ struct PrintPreviewView: View {
                         ProgressView().controlSize(.small)
                     }
                 case .idle:
-                    Text("Prüfe Adresse, Ausrichtung und Größe vor dem Drucken.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    EmptyView()
                 }
 
                 if let error = previewError ?? printError {
@@ -106,6 +87,9 @@ struct PrintPreviewView: View {
                                         && !bluetooth.connectionState.isReady)
                             )
                     }
+                }
+                if printPhase != .printing {
+                    ShipmentImportMenu(appStore: appStore)
                 }
             }
             .frame(width: 270)

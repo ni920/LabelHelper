@@ -23,9 +23,7 @@ struct ShippingCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Versand") {
-            Toggle("Geführter Modus", isOn: $appStore.guidedMode)
             Button("Aufgabe auswählen") {
-                appStore.guidedMode = true
                 appStore.homeRequestSequence &+= 1
             }.keyboardShortcut("h", modifiers: [.command, .shift])
             Divider()

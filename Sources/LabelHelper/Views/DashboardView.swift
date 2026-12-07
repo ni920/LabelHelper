@@ -8,11 +8,8 @@ struct DashboardView: View {
     @ObservedObject var jobStore: PrintJobStore
 
     private var selectedJob: PrintJob? {
-        if let id = appStore.selectedJobID,
-           let match = jobStore.jobs.first(where: { $0.id == id && $0.postageStampIDs == nil && $0.letterFlowID == nil }) {
-            return match
-        }
-        return jobStore.jobs.first(where: { $0.postageStampIDs == nil && $0.letterFlowID == nil && ($0.status == .ready || $0.status == .failed) })
+        guard let id = appStore.selectedJobID else { return nil }
+        return jobStore.jobs.first { $0.id == id && $0.postageStampIDs == nil && $0.letterFlowID == nil }
     }
 
     var body: some View {

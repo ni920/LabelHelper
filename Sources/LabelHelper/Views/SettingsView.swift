@@ -35,6 +35,9 @@ struct SettingsView: View {
 private struct GeneralSettingsView: View {
     @ObservedObject var appStore: AppStore
     @Environment(\.openWindow) private var openWindow
+    @AppStorage("postageLabelFormatID") private var postageFormatID = LabelFormat.shipping100x150.id
+    @AppStorage("postageCutGuides") private var postageCutGuides = true
+    @AppStorage("letterFlowAutoCopyTracking") private var autoCopyTracking = false
     @State private var restoreURL: URL?
     @State private var dataStatus: String?
     @State private var dataError: String?
@@ -43,7 +46,7 @@ private struct GeneralSettingsView: View {
         Form {
             Section("Bedienung") {
                 Toggle("Geführten Modus verwenden", isOn: $appStore.guidedMode)
-                Text("Der geführte Modus zeigt die Vorbereitung Schritt für Schritt. Im Direktmodus stehen alle Versandfelder zusammen.")
+                Text("Die kompakte Ansicht zeigt importierte Adressen zur Prüfung. Im Direktmodus sind die Eingabefelder geöffnet.")
                     .font(.callout)
             }
 
@@ -72,6 +75,13 @@ private struct GeneralSettingsView: View {
                             in: ContinuousLabelCutGuide.additionalFeedRangeMM, step: 2)
                     Text("Falls der Drucker das Papier beim Start zu weit einzieht: Mit 8 bis 12 mm bleibt die Schnittkante weiter vorn. Das kostet pro Etikett entsprechend mehr Papier.")
                         .font(.callout)
+                }
+            }
+            Section("Briefmarken") {
+                Toggle("Sendungsnummer nach dem Briefdruck kopieren", isOn: $autoCopyTracking)
+                DisclosureGroup("Drucklayout für Briefmarken-Bündel") {
+                    PostageFormatControls(appStore: appStore, formatID: $postageFormatID)
+                    Toggle("Schnittlinien drucken", isOn: $postageCutGuides)
                 }
             }
             Section {

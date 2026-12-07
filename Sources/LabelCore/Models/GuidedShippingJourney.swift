@@ -13,19 +13,17 @@ public struct GuidedShippingJourney: Equatable {
         }
         public var steps: [Step] {
             switch self {
-            case .letter: [.recipient, .franking, .format, .review]
+            case .letter: [.recipient]
             case .parcel: [.parcelFile, .review]
-            case .postage: [.postageSource, .postageSelection, .format, .review]
+            case .postage: [.postageSource, .postageSelection, .review]
             }
         }
     }
     public enum Step: String {
-        case recipient, franking, format, review, parcelFile, postageSource, postageSelection
+        case recipient, review, parcelFile, postageSource, postageSelection
         public var title: String {
             switch self {
             case .recipient: "Empfänger"
-            case .franking: "Frankierung"
-            case .format: "Etikettenformat"
             case .review: "Alles prüfen"
             case .parcelFile: "Paketlabel auswählen"
             case .postageSource: "Briefmarken bereitstellen"
