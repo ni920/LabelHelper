@@ -246,7 +246,7 @@
   }
 
   const ITEM_LINK = 'a[href*="/transaction/"],a[href*="/listing/"]';
-  const QUANTITY_LABEL = /^(?:Stückzahl|Stueckzahl|Menge|Quantity|Qty)\s*:?$/i;
+  const QUANTITY_LABEL = /^(?:Stückzahl|Stueckzahl|Stck\.?|Stk\.?|Menge|Quantity|Qty)\s*:?$/i;
   const POSITIVE_QUANTITY = /^[1-9]\d*$/;
 
   function itemFields(row) {
@@ -274,13 +274,19 @@
   }
 
   function tablePackingNote(container) {
+    const isQuantityColumn = cell => {
+      if (cell.tagName !== "TH" && cell.getAttribute("scope") !== "col") return false;
+      // Etsy puts the desktop and mobile labels in separate children of
+      // the same heading. Together textContent reads "StückzahlStck:".
+      const labels = [cell.textContent, ...Array.from(cell.children ?? [], child => child.textContent)];
+      return labels.some(label => QUANTITY_LABEL.test(clean(label)));
+    };
     const notes = [];
     for (const table of container.querySelectorAll("table")) {
       const rows = Array.from(table.rows || []);
-      const header = rows.find(row => Array.from(row.cells).some(cell =>
-        (cell.tagName === "TH" || cell.getAttribute("scope") === "col") && QUANTITY_LABEL.test(clean(cell.textContent))));
+      const header = rows.find(row => Array.from(row.cells).some(isQuantityColumn));
       if (!header) continue;
-      const column = Array.from(header.cells).findIndex(cell => QUANTITY_LABEL.test(clean(cell.textContent)));
+      const column = Array.from(header.cells).findIndex(isQuantityColumn);
       const lines = rows.filter(row => row.querySelector(ITEM_LINK)).map(row => {
         const quantity = clean(row.cells[column]?.textContent);
         return POSITIVE_QUANTITY.test(quantity) ? packingLine(row, quantity) : "";

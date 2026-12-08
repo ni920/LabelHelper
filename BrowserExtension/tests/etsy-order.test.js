@@ -207,8 +207,16 @@ test("reads transaction cards with separate quantity and variant columns in the 
 test("reads the detail table only for the requested order", async t => {
   const { loadSelectedDetails } = require("../etsy-order.js");
   const field = (label, value) => ({ children: [{ textContent: label }, { textContent: value }] });
-  const cell = (textContent, column = false) => ({ textContent, getAttribute: name => column && name === "scope" ? "col" : null });
-  const header = { cells: [cell("Artikel", true), cell("Stückzahl", true), cell("Preis", true)], querySelector: () => null };
+  const cell = (textContent, column = false, labels = []) => ({
+    textContent, children: labels.map(textContent => ({ textContent })),
+    getAttribute: name => column && name === "scope" ? "col" : null
+  });
+  // Etsy includes both responsive captions. A detached detail document has no
+  // rendered innerText to tell which caption the browser would display.
+  const header = {
+    cells: [cell("Artikel", true), cell("StückzahlStck:", true, ["Stückzahl", "Stck:"]), cell("Preis", true)],
+    querySelector: () => null
+  };
   function item(title, quantity, fields) {
     const link = { textContent: title };
     return {
@@ -242,6 +250,8 @@ test("reads the detail table only for the requested order", async t => {
   assert.equal(result.packingNote, expected);
   assert.equal(result.recipient, recipient);
 
+  header.cells[1] = cell("Stückzahl", true);
+  assert.equal(extractOrder(doc, detailURL).packingNote, expected);
   doc.querySelectorAll = selector => selector === '[role="tabpanel"]' ? [tabPanel, tabPanel] : originalQuery(selector);
   assert.equal(extractOrder(doc, detailURL).packingNote, "");
 });
