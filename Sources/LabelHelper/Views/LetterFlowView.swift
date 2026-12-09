@@ -13,6 +13,7 @@ struct LetterFlowView: View {
     @State private var previewError: String?
     @State private var confirmStampRetry = false
     @State private var reprintSelection: LetterShipmentFlow.ReprintSelection = .address
+    @State private var reviewingReprint = false
     @State private var confirmReprint = false
     @AppStorage("letterFlowAutoCopyTracking") private var autoCopy = false
 
@@ -71,10 +72,18 @@ struct LetterFlowView: View {
                     }
                 }
                 if flow.stage == .completed {
-                    ShipmentCompletionView(appStore: appStore, status: "Brief gedruckt",
-                                           trackingNumbers: [flow.stamp.trackingNumber].compactMap { $0 })
-                    DisclosureGroup("Nachdruck") {
-                        reprintOptions.padding(.top, 8)
+                    if reviewingReprint {
+                        reprintOptions
+                    } else {
+                        ShipmentCompletionView(appStore: appStore, status: "Brief gedruckt",
+                                               trackingNumbers: [flow.stamp.trackingNumber].compactMap { $0 })
+                        Button {
+                            step = reprintSelection == .stamp && !flow.isCombined ? 1 : 0
+                            reviewingReprint = true
+                        } label: {
+                            Label("Erneut drucken …", systemImage: "printer")
+                        }
+                        .buttonStyle(.bordered)
                     }
                 }
                }.frame(maxWidth: .infinity, alignment: .leading)
@@ -104,6 +113,7 @@ struct LetterFlowView: View {
             if stage == .printingAddress { step = 0 }
             if stage == .printingStamp { step = 1 }
             if stage == .completed {
+                reviewingReprint = false
                 reprintSelection = flow.isCombined ? .stamp : .address
                 step = 0
                 if autoCopy && flow.needsPostagePrint { _ = copyTrackingNumbers([flow.stamp]) }
@@ -113,7 +123,7 @@ struct LetterFlowView: View {
             Button("Abbrechen", role: .cancel) {}
             Button("Briefmarke erneut drucken") { controller.resolveStamp(flow.id, alreadyPrinted: false) }
         } message: { Text("Bitte nur fortsetzen, wenn der vorherige Briefmarkenausdruck unbrauchbar ist. Die Adresse wird dabei nicht erneut gedruckt.") }
-        .alert("Briefmarke erneut drucken?", isPresented: $confirmReprint) {
+        .alert("\(reprintTitle)?", isPresented: $confirmReprint) {
             Button("Abbrechen", role: .cancel) {}
             Button(reprintTitle) { controller.reprint(flow.id, selection: reprintSelection) }
         } message: {
@@ -130,8 +140,9 @@ struct LetterFlowView: View {
 
     private var reprintOptions: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Text("Erneut drucken").font(.headline)
             if !flow.isCombined {
-                Picker("Auswahl", selection: $reprintSelection) {
+                Picker("Etiketten", selection: $reprintSelection) {
                     ForEach(LetterShipmentFlow.ReprintSelection.allCases) { selection in
                         Text(selection.title).tag(selection)
                     }
@@ -144,14 +155,16 @@ struct LetterFlowView: View {
             if !bluetooth.connectionState.isReady {
                 PrinterConnectionView(appStore: appStore, bluetooth: bluetooth)
             }
-            Button(reprintTitle) {
+            Button(reprintSelection == .address ? reprintTitle : "\(reprintTitle) …") {
                 if reprintSelection == .address {
                     controller.reprint(flow.id, selection: .address)
                 } else {
                     confirmReprint = true
                 }
             }
+            .buttonStyle(.borderedProminent)
             .disabled(!canReprint)
+            Button("Zurück") { reviewingReprint = false }
         }
     }
 
@@ -162,7 +175,7 @@ struct LetterFlowView: View {
                 .buttonStyle(.borderedProminent).disabled(!canStart)
         case .addressCheck:
             Text("Ist die Adresse bereits korrekt gedruckt?").font(.callout)
-            Button(flow.needsPostagePrint ? "Ja · nur Briefmarke drucken" : "Ja · Nachdruck abschließen") { controller.resolveAddress(flow.id, alreadyPrinted: true) }
+            Button(flow.needsPostagePrint ? "Ja · nur Briefmarke drucken" : "Ja · Druck bestätigen") { controller.resolveAddress(flow.id, alreadyPrinted: true) }
                 .disabled(controller.activeFlowID != nil)
             Button("Nein · Adresse erneut drucken") { controller.resolveAddress(flow.id, alreadyPrinted: false) }
                 .disabled(controller.activeFlowID != nil)

@@ -18,7 +18,7 @@ struct PrintPreviewView: View {
         _printPhase = State(initialValue: job.status == .printed ? .printed : .idle)
     }
 
-    private enum PrintPhase { case idle, printing, printed }
+    private enum PrintPhase { case idle, reviewingReprint, printing, printed }
 
     @State private var previewImage: NSImage?
     @State private var previewError: String?
@@ -34,14 +34,21 @@ struct PrintPreviewView: View {
         record?.trackingNumber.map { [$0] } ?? (job.postageStampIDs ?? []).compactMap(PostageStamp.trackingNumber(forID:))
     }
 
+    private var showsPrintControls: Bool { printPhase == .idle || printPhase == .reviewingReprint }
+
     private var canPrint: Bool {
-        guard previewImage != nil, previewError == nil, printPhase == .idle, !appStore.shippingBusy else { return false }
+        guard previewImage != nil, previewError == nil, showsPrintControls, !appStore.shippingBusy else { return false }
         if let stampIDs = job.postageStampIDs {
             return appStore.postage.canPrint(stampIDs) && appStore.canPrintSelectedMaterialOverBluetooth && bluetooth.connectionState.isReady
         }
         return !appStore.canPrintSelectedMaterialOverBluetooth || bluetooth.connectionState.isReady
     }
 
+    private var printTitle: String {
+        let usesUSB = !appStore.canPrintSelectedMaterialOverBluetooth && job.postageStampIDs == nil
+        if printPhase == .reviewingReprint { return usesUSB ? "Erneut über USB drucken" : "Erneut drucken" }
+        return usesUSB ? "Über USB drucken" : "Jetzt drucken"
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
@@ -72,9 +79,13 @@ struct PrintPreviewView: View {
                         status: usedSystemPrint ? "An macOS-Systemdruck übergeben." : "Etikett gedruckt.",
                         trackingNumbers: tracking)
                     if job.postageStampIDs == nil {
-                        DisclosureGroup("Nachdruck") {
-                            Button("Vorschau erneut öffnen") { printPhase = .idle }.padding(.top, 6)
+                        Button {
+                            printError = nil
+                            printPhase = .reviewingReprint
+                        } label: {
+                            Label("Erneut drucken …", systemImage: "printer")
                         }
+                        .buttonStyle(.bordered)
                     }
                 } else {
                     if printPhase == .printing { ProgressView("Wird gedruckt …") }
@@ -82,16 +93,18 @@ struct PrintPreviewView: View {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
                             .font(.callout).foregroundStyle(.red)
                     }
-                    if printPhase == .idle {
+                    if showsPrintControls {
                         if job.postageStampIDs != nil {
                             PostageMaterialRequirement(appStore: appStore, bluetooth: bluetooth)
                         }
                         if !bluetooth.connectionState.isReady {
                             PrinterConnectionView(appStore: appStore, bluetooth: bluetooth)
                         }
-                        Button(!appStore.canPrintSelectedMaterialOverBluetooth && job.postageStampIDs == nil
-                               ? "Über USB drucken" : "Jetzt drucken", action: startPrint)
+                        Button(printTitle, action: startPrint)
                             .buttonStyle(.borderedProminent).controlSize(.large).disabled(!canPrint)
+                        if printPhase == .reviewingReprint {
+                            Button("Zurück") { printPhase = .printed }
+                        }
                     }
                 }
                 if !embedded {
@@ -119,6 +132,7 @@ struct PrintPreviewView: View {
 
     private func startPrint() {
         guard canPrint else { return }
+        let reviewPhase = printPhase
         printError = nil
         usedSystemPrint = !appStore.canPrintSelectedMaterialOverBluetooth
         printPhase = .printing
@@ -127,7 +141,7 @@ struct PrintPreviewView: View {
             case .success:
                 printPhase = .printed
             case .failure(let error):
-                printPhase = .idle
+                printPhase = reviewPhase
                 printError = error.localizedDescription
             }
         }

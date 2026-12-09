@@ -46,7 +46,7 @@ public final class LetterFlowStore: ObservableObject {
         updated[index].stage = selection == .stamp ? .addressPrinted : .ready
         updated[index].errorMessage = nil
         do { try save(updated); flows = updated; return true }
-        catch { storageError = "Der Nachdruck konnte nicht gespeichert werden: \(error.localizedDescription)"; return false }
+        catch { storageError = "Der Auftrag zum erneuten Drucken konnte nicht gespeichert werden: \(error.localizedDescription)"; return false }
     }
 
     @discardableResult

@@ -159,8 +159,8 @@ Live-Vorschau anpassen. Dort lassen sich Adresse und Briefmarke auch auf einem
 gemeinsamen Etikett drucken, sodass die Marke nicht ausgeschnitten werden muss.
 
 > [!WARNING]
-> Eine Briefmarke darf nur für eine Sendung verwendet werden. Vor einem
-> Markennachdruck muss der unbrauchbare Ausdruck vernichtet werden.
+> Eine Briefmarke darf nur für eine Sendung verwendet werden. Vernichte den
+> unbrauchbaren Ausdruck, bevor du die Briefmarke erneut druckst.
 
 ## Sammeldruck für Etsy-Briefe
 

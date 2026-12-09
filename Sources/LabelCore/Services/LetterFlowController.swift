@@ -57,7 +57,7 @@ public final class LetterFlowController: ObservableObject {
         if let reason = reprintUnavailableReason(id, selection: selection) { message = reason; return }
         guard isReady() else { message = "Bitte den RW403B verbinden und die Materialeinstellung prüfen. Endlosrollen benötigen Firmware ab 1.1.49."; return }
         guard store.prepareReprint(id, selection: selection) else {
-            message = store.storageError ?? "Der Nachdruck konnte nicht vorbereitet werden."
+            message = store.storageError ?? "Der Auftrag zum erneuten Drucken konnte nicht vorbereitet werden."
             return
         }
         start(id)

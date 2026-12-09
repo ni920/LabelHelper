@@ -54,19 +54,24 @@ public struct LetterShipmentFlow: Identifiable, Codable, Equatable, Sendable {
         if isCombined {
             let isReprint = reprintSelection != nil
             switch stage {
-            case .ready, .addressPrinted: return isReprint ? "Nachdruck bereit" : "Bereit"
+            case .ready, .addressPrinted: return isReprint ? "Bereit zum erneuten Druck" : "Bereit"
             case .printingAddress, .printingStamp: return isReprint ? "Etikett wird erneut gedruckt" : "Etikett wird gedruckt"
-            case .completed: return isReprint ? "Nachdruck abgeschlossen" : "Etikett mit Briefmarke gedruckt"
+            case .completed: return isReprint ? "Etikett erneut gedruckt" : "Etikett mit Briefmarke gedruckt"
             case .addressCheck, .stampCheck: return "Etikettausdruck prüfen"
             }
         }
-        guard reprintSelection != nil else { return stage.title }
+        guard let reprintSelection else { return stage.title }
         switch stage {
-        case .ready: return "Nachdruck bereit"
+        case .ready: return "Bereit zum erneuten Druck"
         case .printingAddress: return "Adresse wird erneut gedruckt"
-        case .addressPrinted: return "Briefmarkennachdruck ausstehend"
+        case .addressPrinted: return "Briefmarke steht noch aus"
         case .printingStamp: return "Briefmarke wird erneut gedruckt"
-        case .completed: return "Nachdruck abgeschlossen"
+        case .completed:
+            switch reprintSelection {
+            case .address: return "Adresse erneut gedruckt"
+            case .stamp: return "Briefmarke erneut gedruckt"
+            case .both: return "Adresse und Briefmarke erneut gedruckt"
+            }
         case .addressCheck, .stampCheck: return stage.title
         }
     }
