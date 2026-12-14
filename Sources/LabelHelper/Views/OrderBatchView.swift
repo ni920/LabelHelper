@@ -51,6 +51,15 @@ struct OrderBatchView: View {
                         }
                         Spacer()
                         if !batch.running {
+                            if !entry.packingNote.isEmpty {
+                                Button {
+                                    appStore.reviewProductLabels(orderID: entry.orderID, packingNote: entry.packingNote)
+                                } label: { Image(systemName: "tag") }
+                                .buttonStyle(.borderless)
+                                .help("Produktetiketten für diese Bestellung vorbereiten")
+                                .accessibilityLabel("Produktetiketten für Bestellung \(entry.orderID)")
+                                .disabled(appStore.shippingBusy)
+                            }
                             Button {
                                 batch.remove(entry.id)
                             } label: { Image(systemName: "minus.circle") }

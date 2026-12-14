@@ -134,7 +134,43 @@ struct PrintLayoutTests {
         } catch ProductLabelWriter.InputError.doesNotFit {}
     }
 
+    private static func checkProductLabelAutofill() throws {
+        let recipient = RecipientAddress(name: "Test", street1: "Weg 1", postalCode: "12345", city: "Stadt", country: "DE")
+        let browser = BrowserOrderPayload(orderID: "12345", recipient: recipient, packingNote: """
+        2 × Bruno Hochlandrind · Schlüsselanhänger · Braun
+        1 × Caplo Dekofigur
+        1 × Bruno
+        1 × Bruno · Figur · Anhänger
+        1 × Bruno Dekofigur · Schlüsselanhänger
+        1 × Bruno und Milo Figurenset
+        1 × Unbekannt Schlüsselanhänger
+        3 × Bruno Mini Schlüsselanhänger
+        1 × Bruno STL Dekofigur
+        Menge unbekannt: Bruno
+        """)
+        let decoded = try BrowserOrderLink.decode(BrowserOrderLink.makeURL(for: browser))
+        let lines = ProductLabelOrder(orderID: decoded.orderID, packingNote: decoded.packingNote ?? "").lines
+        try require(lines.count == 10, "Order positions were lost")
+        try require(lines[0].product?.code == "WB-BRU-KEY" && lines[0].quantity == 2, "Keyring or quantity not filled")
+        try require(lines[1].product?.code == "WB-CAP-FIG" && lines[1].quantity == 1, "Figure not filled")
+        try require(lines.dropFirst(2).allSatisfy { $0.product == nil }, "Unknown, conflicting or special variants were guessed")
+        try require(lines.last?.quantity == nil, "Unknown quantity was guessed")
+
+        let csv = """
+        Order ID,Full Name,Street 1,Ship City,Ship Zipcode,Item Name,Quantity,Variations
+        22222,Test,Weg 1,Stadt,12345,Milo Otter,3,Dekofigur
+        33333,Test,Weg 1,Stadt,12345,Caplo Capybara,1,Schlüsselanhänger
+        """
+        let orders = try EtsyOrderCSVParser.parse(text: csv)
+        let first = ProductLabelOrder(orderID: orders[0].id, packingNote: orders[0].packingNote ?? "")
+        let second = ProductLabelOrder(orderID: orders[1].id, packingNote: orders[1].packingNote ?? "")
+        try require(first.lines.map { $0.product?.code } == ["WB-MILO-FIG"], "CSV figure not filled")
+        try require(second.lines.map { $0.product?.code } == ["WB-CAP-KEY"], "CSV orders were mixed or keyring not filled")
+        try require(ProductLabelOrder(orderID: "44444", packingNote: "").lines.isEmpty, "A missing line was fabricated")
+    }
+
     private static func runTests() throws {
+        try checkProductLabelAutofill()
         try checkProductLabels()
         let sender = SenderAddress(name: "Test Shop", street: "Musterweg 1", postalCode: "12345", city: "Teststadt", country: "Deutschland")
         let short = RecipientAddress(name: "Alex Muster", street1: "Teststrasse 42", postalCode: "54321", city: "Musterstadt", country: "Deutschland")

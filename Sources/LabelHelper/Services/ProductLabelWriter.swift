@@ -95,3 +95,79 @@ enum ProductLabelWriter {
         return data as Data
     }
 }
+
+/// Only order lines from the current order are used, not recipient data or prior orders.
+struct ProductLabelOrder: Equatable {
+    let orderID: String
+    let packingNote: String
+
+    struct Line: Equatable, Identifiable {
+        let id: Int
+        let title: String
+        let quantity: Int?
+        let product: Match?
+
+        struct Match: Equatable {
+            let name: String
+            let kind: ProductLabelDraft.Kind
+            let code: String
+        }
+    }
+
+    var lines: [Line] {
+        packingNote.split(whereSeparator: \.isNewline).prefix(100).enumerated().map { index, raw in
+            let segments = raw.components(separatedBy: " · ")
+            let first = segments.first ?? ""
+            let head = first.components(separatedBy: " × ")
+            let quantity = head.count == 2 ? Int(head[0].trimmingCharacters(in: .whitespaces)) : nil
+            let title = (head.count == 2 ? head[1] : first).trimmingCharacters(in: .whitespaces)
+            let variants = Array(segments.dropFirst())
+            guard let quantity, (1...999).contains(quantity), !title.isEmpty else {
+                return Line(id: index, title: title, quantity: nil, product: nil)
+            }
+            return Line(id: index, title: segments.dropFirst().isEmpty ? title : ([title] + variants).joined(separator: " · "),
+                        quantity: quantity, product: Self.resolve(title: title, variants: variants))
+        }
+    }
+
+    private static let names = [
+        "bruno": "Bruno", "caplo": "Caplo", "kaplo": "Caplo", "milo": "Milo", "cheddar": "Cheddar",
+        "bello": "Bello", "benno": "Benno", "fino": "Fino", "fips": "Fips", "melli": "Melli",
+        "momo": "Momo", "nori": "Nori", "toffi": "Toffi", "balu": "Balu", "pumpy": "Pumpy", "pumpi": "Pumpy"
+    ]
+
+    private static func resolve(title: String, variants: [String]) -> Line.Match? {
+        let titleWords = words(title)
+        let optionWords = Set(variants.flatMap { words($0) })
+        let combined = titleWords.union(optionWords)
+        let candidates = Set(combined.compactMap { names[$0] })
+        guard candidates.count == 1, let name = candidates.first,
+              combined.isDisjoint(with: ["set", "bundle", "duo", "paket", "sortiert", "mini", "miniatur",
+                                         "gross", "groesse", "große", "xl", "figurenset", "paar", "digital", "stl", "datei"]) else { return nil }
+
+        let keyTerms: Set<String> = ["schlusselanhanger", "schluesselanhaenger", "anhanger", "anhaenger", "keychain", "keyring"]
+        let figureTerms: Set<String> = ["dekofigur", "deko", "standfigur", "sammelfigur", "dekoration", "figur"]
+        func kinds(in words: Set<String>) -> (key: Bool, figure: Bool) {
+            (!words.isDisjoint(with: keyTerms), !words.isDisjoint(with: figureTerms))
+        }
+        let options = kinds(in: optionWords)
+        let named = kinds(in: titleWords)
+        guard !(options.key && options.figure) else { return nil }
+        let kind: ProductLabelDraft.Kind
+        if options.key, !named.figure || named.key { kind = .keyring }
+        else if options.figure, !named.key || named.figure { kind = .figure }
+        else if options.key || options.figure { return nil }
+        else if named.key && !named.figure { kind = .keyring }
+        else if named.figure && !named.key { kind = .figure }
+        else { return nil }
+
+        let proposed = ProductLabelDraft(name: name, kind: kind)
+        guard let code = proposed.suggestedCode else { return nil }
+        return .init(name: name, kind: kind, code: code)
+    }
+
+    private static func words(_ value: String) -> Set<String> {
+        let folded = value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "de_DE"))
+        return Set(folded.components(separatedBy: .alphanumerics.inverted).filter { !$0.isEmpty })
+    }
+}

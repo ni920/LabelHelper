@@ -125,6 +125,15 @@ Postanschrift und E-Mail können zusätzlich mitgedruckt werden; Kontaktdaten
 werden nur lokal als Voreinstellungen gespeichert. Das Produktetikett hat eine
 eigene Rastervorschau und verändert keine Versandaufträge oder Briefmarken.
 
+Nach der Übernahme einer Etsy-Bestellung bietet der Bereich die Artikel aus
+ihrem Packhinweis an (Browser-Erweiterung oder CSV, sofern Artikeldaten
+vorliegen). Bei bekannten Wobbls mit eindeutiger Variante werden Name, Variante
+und Typcode vorausgefüllt. Bei mehreren Positionen wählst du den Artikel aus;
+die Stückzahl wird angezeigt. Unbekannte oder mehrdeutige Positionen erfordern
+eine manuelle Eingabe. Im Sammeldruck öffnet das Etikett-Symbol die
+Produktdaten der jeweiligen Bestellung. Gedruckt wird nur nach Klick auf
+„Jetzt drucken“.
+
 ### Etiketten und Endlosrollen
 
 | Material | Verhalten |

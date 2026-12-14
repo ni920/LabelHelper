@@ -31,6 +31,11 @@ struct BrowserOrderReviewView: View {
                     .padding(.vertical, 4)
                 }
 
+                if let note = order.packingNote, !note.isEmpty {
+                    Text("Artikel aus dieser Bestellung stehen nach der Übernahme unter Produktetiketten bereit.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+
                 if !appStore.recipientName.isEmpty && appStore.draftLetterFlowID == nil && appStore.draftAddressJobID == nil {
                     Text("Die Bestellung ersetzt den aktuellen Versandentwurf.")
                         .font(.callout).foregroundStyle(.secondary)

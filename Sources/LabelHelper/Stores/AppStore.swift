@@ -43,6 +43,24 @@ final class AppStore: ObservableObject {
     @Published private(set) var draftHomeSequence = 0
     @Published private(set) var historyRequestSequence = 0
     @Published private(set) var shippingImportSequence = 0
+    @Published private(set) var productLabelReviewSequence = 0
+    @Published private var selectedProductLabelOrder: ProductLabelOrder?
+
+    var productLabelOrder: ProductLabelOrder? {
+        if let selectedProductLabelOrder { return selectedProductLabelOrder }
+        guard let orderID = activeBrowserOrder?.orderID ?? activeCSVOrderID else { return nil }
+        // Browser data is not replaced by an edited packing note. It remains scoped to this order.
+        return ProductLabelOrder(orderID: orderID, packingNote: activeBrowserOrder?.packingNote ?? packingNote)
+    }
+
+    func reviewProductLabels(orderID: String, packingNote: String) {
+        guard !shippingBusy else { return }
+        selectedProductLabelOrder = ProductLabelOrder(orderID: orderID, packingNote: packingNote)
+        productLabelReviewSequence &+= 1
+        showOrderBatch = false
+        showEtsyImportReview = false
+    }
+
     @Published private(set) var labelImportSequence = 0
     @Published private(set) var lastImportedLabelJobID: UUID?
     @Published private(set) var postageImportSucceeded = false
@@ -813,6 +831,7 @@ final class AppStore: ObservableObject {
     }
 
     func resetShippingDraft() {
+        selectedProductLabelOrder = nil
         packingNote = ""
         activeBrowserOrder = nil
         activeCSVOrderID = nil

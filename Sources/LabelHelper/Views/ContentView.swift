@@ -172,6 +172,7 @@ struct ContentView: View {
                 appStore.lastMessage = error
             }
         }
+        .onChange(of: appStore.productLabelReviewSequence) { _, _ in selection = .products }
         .onChange(of: appStore.shippingImportSequence) { _, _ in
             selection = .printer
             journey.choose(appStore.selectedShipmentKind == .letter ? .letter : .parcel)

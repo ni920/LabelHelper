@@ -12,6 +12,7 @@ struct ProductLabelsView: View {
     @State private var kind = ProductLabelDraft.Kind.figure
     @State private var typeCode = ""
     @State private var includeContact = false
+    @State private var selectedLine: Int?
     @State private var selectedFormat = LabelFormat.address70x36.id
     @State private var raster: LabelRaster?
     @State private var image: NSImage?
@@ -42,6 +43,7 @@ struct ProductLabelsView: View {
                 Text("Produktetiketten").font(.largeTitle.bold())
                 Text("Typcode für Produkt, Produktbeutel oder Karton. Ohne Versandlabel und ohne Porto.")
                     .foregroundStyle(.secondary)
+                if let order = appStore.productLabelOrder { orderControls(order) }
                 form
                 if let raster {
                     LabeledContent("Druckformat", value: appStore.printedLabelFormat(format).sizeDescription)
@@ -63,29 +65,89 @@ struct ProductLabelsView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .onChange(of: draft, initial: true) { previous, current in
-            if previous.kind != current.kind {
-                typeCode = !previous.typeCode.isEmpty && previous.typeCode == previous.suggestedCode
-                    ? current.suggestedCode ?? "" : ""
-            } else if previous.name != current.name,
-                      !previous.typeCode.isEmpty, previous.typeCode == previous.suggestedCode {
-                typeCode = current.suggestedCode ?? ""
-            }
-            render()
+        .onChange(of: draft, initial: true) { _, _ in render() }
+        .onChange(of: appStore.productLabelOrder, initial: true) { _, order in
+            let lines = order?.lines ?? []
+            select(lines.count == 1 && lines[0].product != nil ? lines[0] : nil)
+        }
+        .onChange(of: appStore.productLabelReviewSequence) { _, _ in
+            let lines = appStore.productLabelOrder?.lines ?? []
+            select(lines.count == 1 && lines[0].product != nil ? lines[0] : nil)
         }
         .onChange(of: format) { _, _ in render() }
         .onChange(of: appStore.continuousExtraFeedMM) { _, _ in render() }
+    }
+
+    private func orderControls(_ order: ProductLabelOrder) -> some View {
+        let lines = order.lines
+        let selected = lines.first { $0.id == selectedLine }
+        return GroupBox("Etsy-Bestellung #\(order.orderID)") {
+            VStack(alignment: .leading, spacing: 8) {
+                if lines.isEmpty {
+                    Text("Keine Artikeldaten verfügbar. Öffne die Bestelldetails in Etsy und übernimm sie erneut oder fülle das Etikett manuell aus.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker("Bestellposition", selection: Binding(
+                        get: { selectedLine },
+                        set: { id in select(lines.first { $0.id == id }) }
+                    )) {
+                        Text("Position wählen oder manuell ausfüllen").tag(nil as Int?)
+                        ForEach(lines) { line in
+                            Text(line.title).tag(Optional(line.id))
+                        }
+                    }
+                    if let selected {
+                        if let quantity = selected.quantity {
+                            Text("Bestellt: \(quantity) Stück · Druck bleibt manuell.")
+                                .foregroundStyle(.secondary)
+                        }
+                        if selected.product == nil {
+                            Label("Produkt oder Variante nicht eindeutig. Bitte mit der Etsy-Position abgleichen und von Hand eintragen.",
+                                  systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("Wähle die Position, für die du das Etikett brauchst.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(4)
+        }
+    }
+
+    private func select(_ line: ProductLabelOrder.Line?) {
+        selectedLine = line?.id
+        name = line?.product?.name ?? ""
+        kind = line?.product?.kind ?? .figure
+        typeCode = line?.product?.code ?? ""
+    }
+
+    private var productNameBinding: Binding<String> {
+        Binding(get: { name }, set: { newName in
+            if name != newName { typeCode = "" }
+            name = newName
+        })
+    }
+
+    private var productKindBinding: Binding<ProductLabelDraft.Kind> {
+        Binding(get: { kind }, set: { newKind in
+            if kind != newKind { typeCode = "" }
+            kind = newKind
+        })
     }
 
     private var form: some View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
             GridRow {
                 Text("Produktname")
-                TextField("z. B. Bruno", text: $name).accessibilityLabel("Produktname")
+                TextField("z. B. Bruno", text: productNameBinding).accessibilityLabel("Produktname")
             }
             GridRow {
                 Text("Variante")
-                Picker("Variante", selection: $kind) {
+                Picker("Variante", selection: productKindBinding) {
                     ForEach(ProductLabelDraft.Kind.allCases) { Text($0.rawValue).tag($0) }
                 }.labelsHidden()
             }
