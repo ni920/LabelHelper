@@ -91,7 +91,51 @@ struct PrintLayoutTests {
         try require(sections.reduce(0) { $0 + $1.uncompressedLength } == raster.bitmap.count, "Printer data truncated the strip")
     }
 
+    private static func checkProductLabels() throws {
+        let small = LabelFormat.custom(widthMM: 50, heightMM: 30)
+        var draft = ProductLabelDraft(name: "Bruno", typeCode: "WB-BRU-FIG", manufacturer: "Beispiel GmbH")
+        for (kind, expected) in [(ProductLabelDraft.Kind.figure, "WB-BRU-FIG"), (.keyring, "WB-BRU-KEY")] {
+            draft.kind = kind
+            try require(draft.suggestedCode == expected, "Variant needs a distinct stable ID")
+            draft.typeCode = expected
+            let pdf = try ProductLabelWriter.makePDF(draft, format: small)
+            let page = PDFDocument(data: pdf)?.page(at: 0)
+            let printed = page?.string ?? ""
+            for field in [draft.name, kind.rawValue, expected, draft.manufacturer] {
+                try require(printed.contains(field), "Missing product label field: \(field)")
+            }
+            let raster = try LabelRenderer.render(pdfData: pdf, format: small)
+            try require(raster.width == 400 && raster.height == 240 && raster.bitmap.contains { $0 != 0 },
+                        "Product bitmap is blank or has the wrong size")
+        }
+        draft.includeContact = true
+        draft.address = "Musterstraße 1, 12345 Musterstadt"
+        draft.email = "kontakt@example.com"
+        let wide = LabelFormat.product100x50
+        let full = try ProductLabelWriter.makePDF(draft, format: wide)
+        let printed = PDFDocument(data: full)?.page(at: 0)?.string ?? ""
+        try require(printed.contains(draft.address) && printed.contains(draft.email), "Contact data missing")
+        draft.email = ""
+        do {
+            _ = try ProductLabelWriter.makePDF(draft, format: wide)
+            throw TestFailure.assertion("Accepted incomplete contact data")
+        } catch ProductLabelWriter.InputError.missingContact {}
+        draft.includeContact = false
+        draft.typeCode = "BRU FIG"
+        do {
+            _ = try ProductLabelWriter.makePDF(draft, format: wide)
+            throw TestFailure.assertion("Accepted invalid product code")
+        } catch ProductLabelWriter.InputError.invalidCode {}
+        draft.typeCode = "WB-BRU-KEY"
+        draft.name = String(repeating: "Muster ", count: 15)
+        do {
+            _ = try ProductLabelWriter.makePDF(draft, format: .custom(widthMM: 20, heightMM: 15))
+            throw TestFailure.assertion("Accepted a label that cannot fit")
+        } catch ProductLabelWriter.InputError.doesNotFit {}
+    }
+
     private static func runTests() throws {
+        try checkProductLabels()
         let sender = SenderAddress(name: "Test Shop", street: "Musterweg 1", postalCode: "12345", city: "Teststadt", country: "Deutschland")
         let short = RecipientAddress(name: "Alex Muster", street1: "Teststrasse 42", postalCode: "54321", city: "Musterstadt", country: "Deutschland")
         let international = RecipientAddress(name: "Robin Example", street1: "123 Example Street", street2: "Apartment 456",

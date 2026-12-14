@@ -5,6 +5,7 @@ private enum SidebarSelection: String, CaseIterable, Identifiable {
     case printer
     case labels
     case postage
+    case products
 
     var id: String { rawValue }
 
@@ -13,6 +14,7 @@ private enum SidebarSelection: String, CaseIterable, Identifiable {
         case .printer: "Versenden"
         case .labels: "Label-Verlauf"
         case .postage: "Briefmarken"
+        case .products: "Produktetiketten"
         }
     }
 
@@ -21,6 +23,7 @@ private enum SidebarSelection: String, CaseIterable, Identifiable {
         case .printer: "printer.fill"
         case .labels: "clock.arrow.circlepath"
         case .postage: "rectangle.stack"
+        case .products: "tag"
         }
     }
 }
@@ -80,6 +83,8 @@ struct ContentView: View {
                     }
                     .navigationTitle("Versenden")
                 }
+            case .products:
+                ProductLabelsView(appStore: appStore, bluetooth: appStore.bluetooth)
             case .labels:
                 LabelHistoryView(appStore: appStore, letters: appStore.letterFlows, labels: appStore.labelHistory, jobs: appStore.jobs)
             case .postage:

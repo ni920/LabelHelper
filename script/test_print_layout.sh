@@ -29,6 +29,7 @@ swiftc -parse-as-library -sdk "$SDKROOT" \
   Sources/LabelHelper/Services/LabelPreviewRenderer.swift \
   Sources/LabelHelper/Services/PackingSlipWriter.swift \
   Sources/LabelHelper/Services/LabelRenderer.swift \
+  Sources/LabelHelper/Services/ProductLabelWriter.swift \
   Sources/LabelHelper/Stores/OrderBatchStore.swift \
   Tests/PrintLayoutTests.swift "${CORE_OBJECTS[@]}" \
   -o "$TEST_DIR/PrintLayoutTests"

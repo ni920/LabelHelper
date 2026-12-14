@@ -115,6 +115,16 @@ Sendungsnummern, **Neuer Versand** und der **Label-Verlauf** direkt erreichbar.
 Bereits vorbereitete Aufträge behalten ihr
 gespeichertes Format, auch wenn die Voreinstellung später geändert wird.
 
+### Produktetiketten
+
+Unter **Produktetiketten** erstellst du ein separates Etikett für Dekofiguren
+oder Schlüsselanhänger. Gib Produktname, Typcode und Hersteller ein. **Vorschlagen**
+erstellt aus Name und Variante einen bearbeitbaren Typcode; prüfe ihn gegen
+deine Produktliste (zum Beispiel `WB-BRU-FIG` und `WB-BRU-KEY`).
+Postanschrift und E-Mail können zusätzlich mitgedruckt werden; Kontaktdaten
+werden nur lokal als Voreinstellungen gespeichert. Das Produktetikett hat eine
+eigene Rastervorschau und verändert keine Versandaufträge oder Briefmarken.
+
 ### Etiketten und Endlosrollen
 
 | Material | Verhalten |

@@ -494,6 +494,23 @@ final class AppStore: ObservableObject {
         }
     }
 
+    func printProductLabel(_ raster: LabelRaster, format: LabelFormat, completion: @escaping (Result<Void, Error>) -> Void) {
+        guard !shippingBusy else { completion(.failure(BluetoothPrinterError.transferInProgress)); return }
+        if !canPrintSelectedMaterialOverBluetooth {
+            printInProgress = true
+            let result = Result { try SystemPrinterService.print(raster, format: format) }
+            printInProgress = false
+            completion(result)
+            return
+        }
+        guard bluetooth.connectionState.isReady else { completion(.failure(BluetoothPrinterError.notConnected)); return }
+        printInProgress = true
+        bluetooth.printRaster(raster, paperType: selectedPaperType) { [weak self] result in
+            self?.printInProgress = false
+            completion(result)
+        }
+    }
+
     func printJob(_ job: PrintJob, letterFlowID: UUID? = nil, completion: ((Result<Void, Error>) -> Void)? = nil) {
         guard !printInProgress, !orderBatch.running || (batchJobID != nil && (job.id == batchJobID || letterFlowID == batchJobID)) else {
             completion?(.failure(BluetoothPrinterError.transferInProgress)); return
