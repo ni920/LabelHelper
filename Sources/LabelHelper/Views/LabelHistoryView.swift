@@ -54,6 +54,18 @@ struct LabelHistoryView: View {
         }
     }
 
+    private var printSummary: String {
+        let completed = letters.flows.filter { $0.stage == .completed }
+        let parcels = labels.records.filter { $0.status == .printed && $0.kind == .parcel }.count
+        let addresses = labels.records.filter { $0.status == .printed && $0.kind == .addressLetter }.count
+        let amounts = completed.compactMap {
+            Decimal(string: $0.stamp.amount.replacingOccurrences(of: ",", with: "."), locale: Locale(identifier: "en_US_POSIX"))
+        }
+        let cost = amounts.reduce(Decimal.zero, +).formatted(.currency(code: "EUR"))
+        let sum = amounts.count == completed.count ? " · Briefporto \(cost)" : ""
+        return "Gesamt · \(completed.count + addresses) Briefe · \(parcels) Paketlabel\(sum)"
+    }
+
     var body: some View {
         Group {
             if items.isEmpty {
@@ -65,6 +77,9 @@ struct LabelHistoryView: View {
             } else {
                 HSplitView {
                     VStack(spacing: 0) {
+                        Text(printSummary).font(.callout).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                        Divider()
                         List(visibleItems, selection: $selectedID) { item in
                             historyRow(item).tag(item.id)
                         }

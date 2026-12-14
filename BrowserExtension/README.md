@@ -155,19 +155,14 @@ Die Druck-App **Label Helper** wird zusätzlich benötigt.
 
 ## Aktualisieren
 
-- **Über die App eingerichtet:** Nach einem App-Update unter **Importieren →
-  Browser-Erweiterung einrichten … → Aktualisieren** den Browser wählen und auf
-  **Dateien aktualisieren** klicken. In Chrome bei `chrome://extensions/` an der
-  Erweiterung **Neu laden** wählen. In Safari die temporäre Erweiterung aus dem
-  angezeigten Ordner erneut hinzufügen. Danach den Etsy-Tab neu laden (⌘R).
+- **Über die App eingerichtet:** Label Helper ab 0.12.0 aktualisiert den vorbereiteten Ordner beim Start automatisch. In Chrome bei Versionen vor 0.8.0 oder bei Problemen einmal unter `chrome://extensions/` auf **Neu laden** klicken. Bei aktivem Entwicklermodus lädt sich die Erweiterung ab 0.8.0 beim nächsten Öffnen oder Aktivieren der Etsy-Bestellseite selbst neu, wenn eine neuere lokale Version vorliegt. Aktualisiere anschließend die Etsy-Seite (⌘R). In Safari die temporäre Erweiterung erneut hinzufügen. Unter **Updates & Erweiterungen** zeigt Label Helper die beim letzten Import gemeldete Version je Browser an.
 - **Manuell eingerichtet:** Den Inhalt des bisherigen Erweiterungsordners durch
   die neue Version ersetzen und im Browser wie oben neu laden.
 - Falls du vorher einen anderen Ordner verwendet hast: Die alte Erweiterung
   entfernen oder deaktivieren und die neue Kopie einmal hinzufügen. Verhindere,
   dass zwei Kopien denselben Senden-Button einfügen.
 
-Sparkle aktualisiert die App, aber keine eigenständig im Browser installierte
-Erweiterung. Der vorbereitete Ordner liegt unter
+Eine unabhängig entpackte ZIP-Kopie bleibt außerhalb der App-Verwaltung. Der vorbereitete Ordner liegt unter
 `~/Library/Application Support/LabelHelper/BrowserExtension`.
 Ein vorhandener alter Pfad unter `MunbynLabeler/BrowserExtension` bleibt als
 Kompatibilitätslink erreichbar. Der Ordner wird weiter gebraucht und gehört

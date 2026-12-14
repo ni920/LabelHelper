@@ -5,7 +5,7 @@ extension AppStore {
     func collectBrowserBatch(_ orders: [BrowserOrderPayload]) {
         let entries = orders.map { BatchOrder(orderID: $0.orderID, recipient: $0.recipient, packingNote: $0.packingNote ?? "") }
         _ = orderBatch.add(entries)
-        showOrderBatch = true
+        showShippingHome()
     }
 
     func collectBrowserOrder() {
@@ -19,7 +19,6 @@ extension AppStore {
     func collectCSVOrders(_ orders: [EtsyOrder]) {
         guard !shippingBusy, !orders.isEmpty,
               orderBatch.add(orders.map { BatchOrder(orderID: $0.id, recipient: $0.recipientAddress, packingNote: $0.packingNote ?? "") }) else { return }
-        reviewBatchAfterCSV = true
         showEtsyImportReview = false
         lastMessage = orderBatch.message
         showShippingHome()
@@ -29,16 +28,26 @@ extension AppStore {
         postage.entries.filter { $0.status == .available && $0.stamp.amount == amount }.map(\.stamp)
     }
 
-    func batchPrintIssue(withPostage: Bool, amount: String) -> String? {
-        let pending = orderBatch.orders.filter { !$0.submitted }
-        guard !pending.isEmpty else { return nil }
-        if let error = orderBatch.storageError ?? labelHistory.storageError { return error }
-        if !senderAddress.isComplete { return "Bitte zuerst den Absender in den Einstellungen ergänzen." }
-        if let incomplete = pending.first(where: { !$0.recipient.isComplete }) {
-            return "Unvollständige Adresse für Bestellung #\(incomplete.orderID)."
+    var printedOrderIDs: Set<String> {
+        let letters = letterFlows.flows.compactMap { $0.stage == .completed ? $0.orderID : nil }
+        let labels = labelHistory.records.compactMap { $0.status == .printed ? $0.orderID : nil }
+        return Set((letters + labels).filter { !$0.isEmpty && $0 != "Unbekannt" && !$0.hasPrefix("Zeile-") })
+    }
+
+    var selectedBatchOrders: [BatchOrder] {
+        let printed = printedOrderIDs
+        return orderBatch.orders.filter {
+            !$0.submitted && $0.excluded != true && $0.recipient.isComplete && !printed.contains($0.orderID)
         }
+    }
+
+    func batchPrintIssue(withPostage: Bool, amount: String) -> String? {
+        let pending = selectedBatchOrders
+        guard !pending.isEmpty else { return "Keine druckbaren Bestellungen ausgewählt." }
+        if let error = orderBatch.storageError ?? labelHistory.storageError ?? letterFlows.storageError { return error }
+        if !senderAddress.isComplete { return "Bitte zuerst den Absender in den Einstellungen ergänzen." }
         if withPostage {
-            if let error = postage.storageError ?? letterFlows.storageError { return error }
+            if let error = postage.storageError { return error }
             if availableBatchStamps(amount: amount).count < pending.count {
                 return "Für diese Auswahl werden \(pending.count) verfügbare Marken derselben Portostufe benötigt."
             }
@@ -52,14 +61,14 @@ extension AppStore {
     func startOrderBatch(withPostage: Bool, amount: String) {
         guard !shippingBusy, batchPrintIssue(withPostage: withPostage, amount: amount) == nil else { return }
         let stock = labelStockMode
-        let pending = orderBatch.orders.filter { !$0.submitted }
+        let pending = selectedBatchOrders
         let stamps = withPostage ? availableBatchStamps(amount: amount) : []
         var settings: [UUID: LetterReviewSettings] = [:]
         for (index, order) in pending.enumerated() {
             settings[order.id] = letterSettings(recipient: order.recipient, note: order.packingNote,
                 needsStamp: withPostage, stamp: withPostage ? stamps[index] : nil)
         }
-        orderBatch.start { [unowned self] order in
+        orderBatch.start(selection: Set(pending.map(\.id))) { [unowned self] order in
             guard let input = settings[order.id], stock == labelStockMode, bluetooth.connectionState.isReady,
                   canPrintSelectedMaterialOverBluetooth else { throw BluetoothPrinterError.notConnected }
             if let stamp = input.stamp, !postage.canPrint([stamp.id]) {

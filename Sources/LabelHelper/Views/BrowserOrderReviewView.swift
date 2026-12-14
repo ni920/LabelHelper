@@ -21,6 +21,10 @@ struct BrowserOrderReviewView: View {
             }
 
             if let order {
+                if appStore.printedOrderIDs.contains(order.orderID) {
+                    Label("Bereits gedruckt. Bitte vor einem erneuten Druck den Verlauf prüfen.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
                 GroupBox("Empfänger") {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(order.recipient.lines, id: \.self) { line in

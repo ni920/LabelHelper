@@ -71,7 +71,6 @@ final class AppStore: ObservableObject {
         guard !shippingBusy else { return }
         selectedProductLabelOrder = ProductLabelOrder(orderID: orderID, packingNote: packingNote)
         productLabelReviewSequence &+= 1
-        showOrderBatch = false
         showEtsyImportReview = false
     }
 
@@ -169,8 +168,6 @@ final class AppStore: ObservableObject {
 
     let bluetooth = BluetoothPrinterService()
     let orderBatch: OrderBatchStore
-    @Published var showOrderBatch = false
-    var reviewBatchAfterCSV = false
     var batchJobID: UUID?
     let jobs: PrintJobStore
     let postage: PostageStampStore
@@ -264,6 +261,16 @@ final class AppStore: ObservableObject {
         let next = available.first { $0.stamp.amount == previous?.stamp.amount } ?? available.first
         let id = next?.id ?? ""
         if selectedLetterPostageID != id { selectedLetterPostageID = id }
+    }
+
+    @Published private(set) var backupError: String?
+
+    func backupIfEnabled() {
+        guard defaults.bool(forKey: "automaticBackup"), canManageApplicationData else { return }
+        do {
+            _ = try ApplicationDataManager.backupIfDue(of: applicationDataLocation.rootURL)
+            backupError = nil
+        } catch { backupError = error.localizedDescription }
     }
 
     var canManageApplicationData: Bool {
@@ -394,14 +401,19 @@ final class AppStore: ObservableObject {
             .filter { !$0.isWhitespace }
     }
 
-    func handleIncomingURL(_ url: URL) {
+    func handleIncomingURL(_ url: URL) -> Bool {
         do {
             if url.host?.lowercased() == BrowserOrderLink.batchHost {
                 enqueueImport(.browserBatch(try BrowserOrderLink.decodeBatch(url)))
             } else {
                 enqueueImport(.browser(try BrowserOrderLink.decode(url)))
             }
-        } catch { lastMessage = "Browser-Import fehlgeschlagen: \(error.localizedDescription)" }
+            return true
+        } catch {
+            lastMessage = "Browser-Import fehlgeschlagen: \(error.localizedDescription)"
+            showEtsyImportError = true
+            return false
+        }
     }
 
     func requestFileImport(_ kind: FileImport) {
@@ -414,14 +426,8 @@ final class AppStore: ObservableObject {
     }
 
     func presentNextImport() {
-        if !shippingBusy, showOrderBatch, case .browserBatch(let orders) = pendingImports.first {
-            pendingImports.removeFirst()
-            collectBrowserBatch(orders)
-            presentNextImport()
-            return
-        }
         guard !pendingImports.isEmpty, !shippingBusy, fileImport == nil, !dismissingPreviewForImport,
-              !showOrderBatch, !showBrowserOrderReview, !showEtsyImportReview, !showEtsyImportError else { return }
+              !showBrowserOrderReview, !showEtsyImportReview, !showEtsyImportError else { return }
         if previewJob != nil || letterFlowPreview != nil || postagePreview != nil {
             dismissingPreviewForImport = true
             closeShippingPreviews()
@@ -433,6 +439,7 @@ final class AppStore: ObservableObject {
             showImporter = true
         case .browserBatch(let orders):
             collectBrowserBatch(orders)
+            presentNextImport()
         case .browser(let order):
             incomingBrowserOrder = order
             showBrowserOrderReview = true
@@ -441,11 +448,6 @@ final class AppStore: ObservableObject {
 
     func importSheetDismissed() {
         dismissingPreviewForImport = false
-        if reviewBatchAfterCSV {
-            reviewBatchAfterCSV = false
-            showOrderBatch = true
-            return
-        }
         presentNextImport()
     }
 

@@ -192,9 +192,9 @@ cat >"$INFO_PLIST" <<PLIST
   <key>LSMultipleInstancesProhibited</key>
   <true/>
   <key>CFBundleShortVersionString</key>
-  <string>0.11.0</string>
+  <string>0.12.0</string>
   <key>CFBundleVersion</key>
-  <string>36</string>
+  <string>37</string>
   <key>LSMinimumSystemVersion</key>
   <string>$MIN_SYSTEM_VERSION</string>
   <key>NSPrincipalClass</key>
@@ -207,6 +207,8 @@ cat >"$INFO_PLIST" <<PLIST
   <string>https://github.com/ni920/LabelHelper/releases/latest/download/appcast.xml</string>
   <key>SUPublicEDKey</key>
   <string>4aN2cdQ63ff/1pUEqYsGAJEvzMI126W3mlxwUCvIhCY=</string>
+  <key>SUScheduledCheckInterval</key>
+  <integer>14400</integer>
   <key>SUEnableAutomaticChecks</key>
   <true/>
   <key>SUAutomaticallyUpdate</key>

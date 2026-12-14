@@ -68,7 +68,7 @@ Apple beschreibt den Vorgang unter
 
 ### Updates und Deinstallation
 
-Neue Versionen installiert die App über **Label Helper → Nach Updates suchen …**.
+Unter **Updates & Erweiterungen** siehst du die installierten Versionen, die letzte erfolgreiche Suche und das Prüfprotokoll. Standardmäßig sucht Label Helper beim Start und anschließend alle vier Stunden nach neuen Versionen. Sparkle lädt sie im Hintergrund und installiert sie beim Beenden mit ⌘Q. Das Schließen des Fensters lässt die App weiterlaufen. Während eines laufenden Drucks ist das Beenden gesperrt. **Label Helper → Nach Updates suchen …** startet eine manuelle Prüfung.
 Falls ein manuelles Update nötig ist, die neue App einfach über die vorhandene
 Version im Programme-Ordner kopieren. Einstellungen, Briefmarkenbestand und
 Druckhistorie bleiben erhalten.
@@ -77,6 +77,8 @@ Unter **Label Helper → Einstellungen → Allgemein → Daten** lässt sich der
 vollständige lokale Datenbestand sichern und wiederherstellen. Vor jeder
 Wiederherstellung legt Label Helper automatisch eine zusätzliche
 Sicherheitskopie des aktuellen Stands an und beendet sich anschließend.
+
+Optional erstellt die App beim ersten Start des Tages eine lokale Sicherung und behält die letzten sieben automatischen Kopien in `~/Library/Application Support/LabelHelper-AutoBackups/`. Sie enthalten auch Empfängeradressen und Briefmarken. Die Option ist zunächst ausgeschaltet. Beim Löschen deiner Daten diesen Ordner mit berücksichtigen.
 
 Zum Deinstallieren **Label Helper.app** in den Papierkorb verschieben. Lokale
 App-Daten bleiben dabei unter
@@ -98,7 +100,7 @@ verbindet ihn nach Neustarts oder kurzen Unterbrechungen automatisch wieder.
 
 ## Versand vorbereiten
 
-Unter **Versenden** kannst du einen Brief vorbereiten, ein DHL-PDF öffnen oder
+Unter **Versand** kannst du einen Brief vorbereiten, ein DHL-PDF öffnen oder
 einen gespeicherten Entwurf fortsetzen. Die Browser-Erweiterung übergibt
 Etsy-Bestellungen direkt an Label Helper.
 
@@ -134,7 +136,7 @@ verbundenen Bluetooth-Drucker. Bei unklaren Positionen wird vorab geprüft und
 korrigiert. Der Ein-Klick-Druck braucht eine Etsy-Bestellnummer und ist auf
 100 Etiketten begrenzt. Ein Fehler stoppt den Auftrag; bestätigte Ausgaben
 werden pro Bestellung lokal protokolliert. Ein erneuter Druck muss bewusst
-freigegeben werden. Im Sammeldruck öffnet das Etikett-Symbol die Produktdaten
+freigegeben werden. Im Sammeldruck öffnet **Produktetiketten vorbereiten …** die Produktdaten
 der jeweiligen Bestellung. Porto und Versandetiketten bleiben separat.
 
 
@@ -175,9 +177,7 @@ geöffnet werden.
 Paketlabel erscheinen ebenfalls im **Label-Verlauf**. Solange die zugehörigen Druckdateien vorhanden sind, lassen sich vorbereitete Aufträge dort wieder öffnen. Aus DHL-PDFs werden
 Empfänger, Adresse, Produkt, Sendungsnummer und Warenkorb-Nr. automatisch
 ausgelesen. Über **Verlauf exportieren …** lässt sich der gesamte Verlauf als
-CSV-Datei für Excel oder Numbers speichern. Die Druckaufträge liegen unter
-**Einstellungen → Druckaufträge**, das Aussehen neuer Adressetiketten lässt sich
-und die Position der Briefmarke unter **Einstellungen → Etikett** mit
+CSV-Datei für Excel oder Numbers speichern. In der Seitenleiste findest du **Druckaufträge** und **Designer**. Im Designer kannst du das Aussehen neuer Adressetiketten und die Position der Briefmarke mit
 Live-Vorschau anpassen. Dort lassen sich Adresse und Briefmarke auch auf einem
 gemeinsamen Etikett drucken, sodass die Marke nicht ausgeschnitten werden muss.
 
@@ -187,7 +187,7 @@ gemeinsamen Etikett drucken, sodass die Marke nicht ausgeschnitten werden muss.
 
 ## Sammeldruck für Etsy-Briefe
 
-Markiere die gewünschten Bestellungen in der Etsy-Übersicht und klicke auf **zum Sammeldruck**. Falls die Erweiterung zuerst Bestelldetails nachlädt, bestätige die Übergabe mit einem zweiten Klick. Label Helper öffnet die Sammlung zur Prüfung. Beim Einzelimport aus dem Browser fügt **Zum Sammeldruck** die Bestellung zur lokalen Sammlung hinzu. In einer Etsy-CSV lassen sich mehrere Bestellungen per ⌘-Klick oder **Alle auswählen** übernehmen. Unter **Versenden → Sammeldruck** kannst du die Empfänger prüfen, Packhinweise auf Endlosrolle ergänzen oder ändern, Bestellungen entfernen und die Briefe gemeinsam auf dem verbundenen RW403B drucken.
+Markiere die gewünschten Bestellungen in der Etsy-Übersicht und klicke auf **zum Sammeldruck**. Falls die Erweiterung zuerst Bestelldetails nachlädt, bestätige die Übergabe mit einem zweiten Klick. Label Helper öffnet die Sammlung zur Prüfung. Beim Einzelimport aus dem Browser fügt **Zum Sammeldruck** die Bestellung zur lokalen Sammlung hinzu. In einer Etsy-CSV lassen sich mehrere Bestellungen per ⌘-Klick oder **Alle auswählen** übernehmen. Unter **Versand** kannst du einzelne Briefe per Häkchen auswählen. Rechts siehst du die Druckvorschau und kannst die Empfängeradresse aufklappen, korrigieren und den Packhinweis ändern. Wenn eine Suche ausgewählte Briefe ausblendet, lösche die Suche vor dem Drucken. Bereits gedruckte Bestellungen mit bekannter Bestellnummer sind im Sammeldruck gesperrt. Nutze zum Nachdruck den **Label-Verlauf**.
 
 Bei frankierten Briefen wählst du das Porto pro Brief. Jede Bestellung erhält eine eigene Marke dieser Portostufe. **Nach diesem Brief anhalten** lässt den aktuellen Brief fertig werden. Nach einer Unterbrechung bleiben offene Bestellungen gesammelt. Einen bereits gestarteten Brief kannst du im Label-Verlauf prüfen.
 
@@ -237,12 +237,9 @@ Safari-Neustart erneut die Entwicklerfreigabe.
 
 Die [Schritt-für-Schritt-Anleitung](BrowserExtension/README.md) beschreibt Chrome,
 Safari, die manuelle ZIP-Installation, Updates und typische Fehler getrennt.
-Die Browseranforderungen wurden am **02.11.2026** anhand der dort verlinkten
-Google- und Apple-Dokumentation geprüft. Sparkle aktualisiert die App; eine
-manuell hinzugefügte Browser-Erweiterung muss anschließend separat neu geladen
-werden. Der von der App vorbereitete Erweiterungsordner bleibt dauerhaft erhalten.
+Seit 0.12.0 aktualisiert die App den eingerichteten Erweiterungsordner beim Start. In Chrome ist beim Wechsel von einer Version vor 0.8.0 einmal **Neu laden** unter `chrome://extensions/` nötig. Danach prüft die Erweiterung beim Öffnen und Aktivieren einer Etsy-Bestellseite, ob eine neuere lokale Version vorliegt. Eine geöffnete Seite aktualisierst du nach dem Wechsel selbst mit ⌘R. In Safari musst du die temporäre Erweiterung erneut hinzufügen. Die Anzeige unter **Updates & Erweiterungen** bezieht sich auf die letzte erfolgreiche Übergabe aus dem jeweiligen Browser.
 
-## Fehlerbehebung
+## Fehlerbehebung## Fehlerbehebung
 
 ### „Papier wird nicht erkannt“
 

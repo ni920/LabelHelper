@@ -89,7 +89,13 @@
       missingNote ? "info" : "success");
       button.disabled = true;
       caption.textContent = "Wird übertragen …";
-      location.href = link;
+      const runtime = globalThis.browser?.runtime ?? globalThis.chrome?.runtime;
+      if (runtime && !runtime.id && runtime.sendMessage) {
+        throw new Error("Die Erweiterung wurde neu geladen. Bitte Etsy aktualisieren und erneut senden.");
+      }
+      const version = runtime?.getManifest?.().version;
+      const browserName = /Apple Computer/.test(globalThis.navigator?.vendor ?? "") ? "safari" : "chrome";
+      location.href = version ? link + "&extension=" + encodeURIComponent(version) + "&browser=" + browserName : link;
       setTimeout(() => { button.disabled = false; updateCaption(button); }, 1_500);
     } catch (error) {
       preparedSelection = null;
@@ -161,6 +167,18 @@
       </div>`;
     const button = shadow.querySelector(".label-helper-button");
     button.addEventListener("click", () => sendCurrentOrder(shadow, button));
+    // Refresh the extension, never the seller's page or unsaved order edits.
+    const checkVersion = async () => {
+      if (button.disabled || !globalThis.chrome?.runtime?.sendMessage) return;
+      try {
+        if (await chrome.runtime.sendMessage("check-local-version")) {
+          button.disabled = true;
+          button.querySelector("span").textContent = "Aktualisiert · Etsy neu laden";
+        }
+      } catch { /* Older and temporary installations may have no worker. */ }
+    };
+    void checkVersion();
+    globalThis.addEventListener?.("focus", checkVersion);
     document.body.appendChild(host);
     updateCaption(button);
   }

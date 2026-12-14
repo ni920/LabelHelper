@@ -12,16 +12,6 @@ struct SettingsView: View {
                     Label("Allgemein", systemImage: "slider.horizontal.3")
                 }
 
-            LabelDesignerView(appStore: appStore)
-                .tabItem {
-                    Label("Etikett", systemImage: "rectangle.and.pencil.and.ellipsis")
-                }
-
-            QueueView(appStore: appStore, jobStore: appStore.jobs)
-                .tabItem {
-                    Label("Druckaufträge", systemImage: "list.bullet.rectangle")
-                }
-
             PrinterSettingsView(appStore: appStore)
                 .tabItem {
                     Label("Drucker", systemImage: "printer")
@@ -35,6 +25,7 @@ struct SettingsView: View {
 private struct GeneralSettingsView: View {
     @ObservedObject var appStore: AppStore
     @Environment(\.openWindow) private var openWindow
+    @AppStorage("automaticBackup") private var automaticBackup = false
     @State private var restoreURL: URL?
     @State private var dataStatus: String?
     @State private var dataError: String?
@@ -58,6 +49,16 @@ private struct GeneralSettingsView: View {
                 TextField("Land", text: $appStore.senderCountry)
             }
             Section("Daten") {
+                Toggle("Beim Start einmal täglich lokal sichern", isOn: $automaticBackup)
+                    .disabled(!appStore.canManageApplicationData)
+                    .onChange(of: automaticBackup) { _, enabled in if enabled { appStore.backupIfEnabled() } }
+                if automaticBackup {
+                    Button("Automatische Sicherungen anzeigen") {
+                        NSWorkspace.shared.open(ApplicationDataManager.automaticBackupDirectory(for: appStore.applicationDataLocation.rootURL))
+                    }
+                    Text("Die letzten sieben Sicherungen bleiben auf diesem Mac. Sie enthalten auch Adressen und Briefmarken.").font(.callout)
+                    if let error = appStore.backupError { Text(error).foregroundStyle(.red) }
+                }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Button("Datenordner anzeigen", action: revealDataDirectory)

@@ -2,7 +2,7 @@ import LabelCore
 import SwiftUI
 
 private enum SidebarSelection: String, CaseIterable, Identifiable {
-    case printer
+    case printer, queue, designer, updates
     case labels
     case postage
     case products
@@ -11,7 +11,10 @@ private enum SidebarSelection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .printer: "Versenden"
+        case .printer: "Versand"
+        case .queue: "Druckaufträge"
+        case .designer: "Designer"
+        case .updates: "Updates & Erweiterungen"
         case .labels: "Label-Verlauf"
         case .postage: "Briefmarken"
         case .products: "Produktetiketten"
@@ -20,7 +23,10 @@ private enum SidebarSelection: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .printer: "printer.fill"
+        case .printer: "tray"
+        case .queue: "printer"
+        case .designer: "pencil.and.ruler"
+        case .updates: "arrow.triangle.2.circlepath"
         case .labels: "clock.arrow.circlepath"
         case .postage: "rectangle.stack"
         case .products: "tag"
@@ -38,13 +44,26 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(SidebarSelection.allCases, selection: $selection) { item in
-                Label(item.title, systemImage: item.icon)
-                    .tag(item)
+            List(selection: $selection) {
+                Section("Bestellungen") {
+                    destination(.printer).badge(appStore.orderBatch.orders.count)
+                    destination(.queue)
+                    destination(.labels)
+                }
+                Section("Etiketten") {
+                    destination(.postage)
+                    destination(.products)
+                    destination(.designer)
+                }
+                Section("System") {
+                    destination(.updates)
+                    SettingsLink { Label("Einstellungen …", systemImage: "gearshape") }
+                        .buttonStyle(.plain)
+                }
             }
             .listStyle(.sidebar)
             .navigationTitle("Label Helper")
-            .navigationSplitViewColumnWidth(min: 190, ideal: 200, max: 260)
+            .navigationSplitViewColumnWidth(min: 205, ideal: 235, max: 285)
         } detail: {
             switch selection ?? .printer {
             case .printer:
@@ -52,37 +71,37 @@ struct ContentView: View {
                     ShipmentWorkspace(appStore: appStore, jobs: appStore.jobs, route: journey)
                         .id(journey.task)
                 } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
                             if let task = journey.task, task != .postage {
-                                GroupBox("Aktueller Entwurf") {
-                                    HStack {
-                                        Label(appStore.recipientName.isEmpty ? task.title : appStore.recipientName,
-                                              systemImage: task.icon)
-                                        Spacer()
-                                        Button("Öffnen") { presentsDraft = true }
-                                    }.padding(8)
+                                Button {
+                                    presentsDraft = true
+                                } label: {
+                                    Label(appStore.recipientName.isEmpty ? "Entwurf öffnen" : appStore.recipientName, systemImage: task.icon)
+                                        .lineLimit(1)
                                 }
+                            } else if !appStore.orderBatch.orders.isEmpty {
+                                Text("Sammeldruck").font(.headline)
                             }
-                            ShippingTaskPicker(disabled: appStore.shippingBusy, choose: selectNewTask)
-                            Button {
-                                appStore.showOrderBatch = true
-                            } label: {
-                                let count = appStore.orderBatch.orders.count
-                                Label(count == 0 ? "Sammeldruck …" : "Sammeldruck (\(count)) …", systemImage: "square.stack")
-                            }
-                            .frame(maxWidth: .infinity)
-                            .disabled(appStore.shippingBusy)
-                            if let message = appStore.lastMessage {
-                                Label(message, systemImage: "info.circle").font(.callout)
-                            }
+                            Spacer()
+                            ShippingTaskPicker(appStore: appStore, choose: selectNewTask)
                         }
-                        .padding(32)
-                        .frame(maxWidth: 760)
-                        .frame(maxWidth: .infinity)
+                        .disabled(appStore.shippingBusy)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        Divider()
+                        OrderBatchView(appStore: appStore, batch: appStore.orderBatch,
+                                       postage: appStore.postage, bluetooth: appStore.bluetooth,
+                                       openHistory: { selection = .labels })
                     }
-                    .navigationTitle("Versenden")
+                    .navigationTitle("Versand")
                 }
+            case .queue:
+                QueueView(appStore: appStore, jobStore: appStore.jobs)
+                    .padding().navigationTitle("Druckaufträge")
+            case .designer:
+                LabelDesignerView(appStore: appStore).padding().navigationTitle("Designer")
+            case .updates:
+                UpdatesView()
             case .products:
                 ProductLabelsView(appStore: appStore, bluetooth: appStore.bluetooth)
             case .labels:
@@ -98,8 +117,8 @@ struct ContentView: View {
             onCompletion: { appStore.finishFileImport($0) },
             onCancellation: { appStore.finishFileImport() }
         )
-        .sheet(isPresented: $appStore.showOrderBatch, onDismiss: appStore.importSheetDismissed) {
-            OrderBatchView(appStore: appStore, batch: appStore.orderBatch, postage: appStore.postage, bluetooth: appStore.bluetooth)
+        .onChange(of: appStore.orderBatch.running) { _, running in
+            if !running { appStore.presentNextImport() }
         }
         .sheet(isPresented: $appStore.showPrinterConnection) {
             VStack(alignment: .trailing, spacing: 0) {
@@ -149,6 +168,7 @@ struct ContentView: View {
         }
         .onAppear {
             guard !hasLoadedDraft else { return }
+            appStore.backupIfEnabled()
             if let saved = appStore.loadShippingDraft() {
                 journey = saved
                 if saved.task == .postage { selection = .postage }
@@ -205,12 +225,19 @@ struct ContentView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if selection != .labels {
+                if selection == .printer || selection == .postage || selection == .queue {
                     ShipmentImportMenu(appStore: appStore)
+                }
+                if selection != .updates {
                     PrinterConnectionView(appStore: appStore, bluetooth: appStore.bluetooth)
+                        .labelStyle(.titleAndIcon)
                 }
             }
         }
+    }
+
+    private func destination(_ item: SidebarSelection) -> some View {
+        Label(item.title, systemImage: item.icon).tag(item)
     }
 
     private func selectNewTask(_ task: ShippingRoute.Task) {

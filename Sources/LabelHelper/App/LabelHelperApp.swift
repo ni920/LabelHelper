@@ -2,17 +2,24 @@ import AppKit
 import Sparkle
 import SwiftUI
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let updaterController = SPUStandardUpdaterController(
-        startingUpdater: true,
-        updaterDelegate: nil,
-        userDriverDelegate: nil
-    )
+    let updates = UpdateCenter()
+    weak var store: AppStore?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard store?.shippingBusy == true else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Druck läuft noch"
+        alert.informativeText = "Bitte warte, bis der Druck abgeschlossen ist, und beende Label Helper dann erneut."
+        alert.runModal()
+        return .terminateCancel
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        updaterController.updater.checkForUpdatesInBackground()
+        updates.start()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -35,21 +42,20 @@ struct LabelHelperApp: App {
     var body: some Scene {
         Window("Label Helper", id: "main") {
             ContentView()
+                .environmentObject(appDelegate.updates)
+                .onAppear { appDelegate.store = appStore }
                 .environmentObject(appStore)
                 .frame(minWidth: 920, minHeight: 620)
                 .onOpenURL { url in
-                    appStore.handleIncomingURL(url)
+                    if appStore.handleIncomingURL(url) { appDelegate.updates.observeTransfer(url) }
                     NSApp.activate(ignoringOtherApps: true)
                     NSApp.windows.first(where: { $0.identifier?.rawValue == "main" })?.makeKeyAndOrderFront(nil)
                 }
         }
-        .defaultSize(width: 1_080, height: 720)
+        .defaultSize(width: 1_160, height: 750)
         .commands {
             CommandGroup(after: .appInfo) {
-                Button("Nach Updates suchen …") {
-                    appDelegate.updaterController.checkForUpdates(nil)
-                }
-                .disabled(!appDelegate.updaterController.updater.canCheckForUpdates)
+                UpdateButton(center: appDelegate.updates, store: appStore)
             }
 
             BrowserExtensionSetupCommands()

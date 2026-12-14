@@ -140,6 +140,42 @@ public enum ApplicationDataManager {
         }
     }
 
+    public static func automaticBackupDirectory(for root: URL) -> URL {
+        root.deletingLastPathComponent().appendingPathComponent("LabelHelper-AutoBackups", isDirectory: true)
+    }
+
+    /// Keep manual backups separate. Only rotate snapshots created and marked
+    /// by this feature, after the new backup has been committed successfully.
+    public static func backupIfDue(of root: URL, date: Date = Date()) throws -> URL? {
+        let manager = FileManager.default
+        let parent = automaticBackupDirectory(for: root)
+        if let type = itemType(at: parent, fileManager: manager), type != .typeDirectory {
+            throw ApplicationDataError.unsafeBackupLocation
+        }
+        try manager.createDirectory(at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let marker = ".labelhelper-automatic"
+        let snapshots = try manager.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil)
+            .compactMap { url -> (URL, Date)? in
+                guard url.lastPathComponent.hasPrefix("Automatisch "),
+                      itemType(at: url, fileManager: manager) == .typeDirectory,
+                      let tag = try? String(contentsOf: url.appendingPathComponent(marker), encoding: .utf8),
+                      tag == url.lastPathComponent,
+                      let data = try? Data(contentsOf: url.appendingPathComponent(backupManifestName)),
+                      let manifest = try? decoder.decode(BackupManifest.self, from: data),
+                      manifest.sourceDirectoryName == root.lastPathComponent,
+                      itemType(at: url.appendingPathComponent(backupDataDirectoryName), fileManager: manager) == .typeDirectory
+                else { return nil }
+                return (url, manifest.createdAt)
+            }.sorted { $0.1 > $1.1 }
+        if let last = snapshots.first, Calendar.current.isDate(last.1, inSameDayAs: date) { return nil }
+        let created = try createBackup(of: root, in: parent, date: date, namePrefix: "Automatisch")
+        try created.lastPathComponent.write(to: created.appendingPathComponent(marker), atomically: true, encoding: .utf8)
+        for (old, _) in snapshots.dropFirst(6) { try manager.removeItem(at: old) }
+        return created
+    }
+
     @discardableResult
     public static func createBackup(
         of root: URL,

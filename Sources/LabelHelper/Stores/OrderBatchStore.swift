@@ -4,7 +4,9 @@ import LabelCore
 struct BatchOrder: Identifiable, Codable, Equatable {
     var id = UUID()
     let orderID: String
-    let recipient: RecipientAddress
+    var recipient: RecipientAddress
+    // Optional for compatibility with existing saved batches.
+    var excluded: Bool? = nil
     var packingNote: String
     var submitted = false
 
@@ -30,6 +32,7 @@ final class OrderBatchStore: ObservableObject {
     private var activeID: UUID?
     private var completed = 0
     private var total = 0
+    private var activeSelection = Set<UUID>()
 
     init(directory: URL) {
         url = directory.appendingPathComponent("Sammeldruck.json")
@@ -73,15 +76,36 @@ final class OrderBatchStore: ObservableObject {
         _ = save(updated)
     }
 
+    func edit(_ id: UUID, change: (inout BatchOrder) -> Void) {
+        guard !running, storageError == nil,
+              let index = orders.firstIndex(where: { $0.id == id && !$0.submitted }) else { return }
+        var updated = orders
+        change(&updated[index])
+        if updated != orders { _ = save(updated) }
+    }
+
+    func select(_ ids: Set<UUID>, included: Bool) {
+        guard !running, storageError == nil else { return }
+        var updated = orders
+        for index in updated.indices where !updated[index].submitted && ids.contains(updated[index].id) {
+            updated[index].excluded = !included
+        }
+        _ = save(updated)
+    }
+
     func remove(_ id: UUID) {
         guard !running, storageError == nil else { return }
         _ = save(orders.filter { $0.id != id })
     }
 
-    func start(prepare: @escaping Prepare) {
-        guard !running, storageError == nil, orders.contains(where: { !$0.submitted }) else { return }
+    func start(selection: Set<UUID>? = nil, prepare: @escaping Prepare) {
+        guard !running, storageError == nil else { return }
+        activeSelection = Set(orders.filter {
+            !$0.submitted && $0.excluded != true && (selection?.contains($0.id) ?? true)
+        }.map(\.id))
+        guard !activeSelection.isEmpty else { return }
         completed = 0
-        total = orders.filter { !$0.submitted }.count
+        total = activeSelection.count
         stopping = false
         running = true
         next(prepare)
@@ -91,7 +115,7 @@ final class OrderBatchStore: ObservableObject {
 
     private func next(_ prepare: @escaping Prepare) {
         guard running else { return }
-        guard !stopping, let index = orders.firstIndex(where: { !$0.submitted }) else {
+        guard !stopping, let index = orders.firstIndex(where: { !$0.submitted && activeSelection.contains($0.id) }) else {
             finish("\(completed) von \(total) Briefen gedruckt.")
             return
         }

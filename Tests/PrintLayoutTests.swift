@@ -30,6 +30,20 @@ struct PrintLayoutTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let recipient = RecipientAddress(name: "Test", street1: "Weg 1", postalCode: "12345", city: "Stadt", country: "DE")
         let orders = ["1", "2", "3"].map { BatchOrder(orderID: $0, recipient: recipient, packingNote: "Capy") }
+        let subsetRoot = directory.appendingPathComponent("subset")
+        try FileManager.default.createDirectory(at: subsetRoot, withIntermediateDirectories: true)
+        let subset = OrderBatchStore(directory: subsetRoot)
+        _ = subset.add(orders)
+        subset.select([orders[0].id], included: false)
+        subset.edit(orders[1].id) { $0.recipient = RecipientAddress(name: "Neu", street1: "A 2", postalCode: "12345", city: "B", country: "DE") }
+        let restored = OrderBatchStore(directory: subsetRoot)
+        try require(restored.orders[1].recipient.name == "Neu", "Edited address not persisted")
+        var selected: [String] = []
+        restored.start(selection: [orders[0].id, orders[1].id]) { order in
+            { reply in selected.append(order.orderID); reply(.success(())) }
+        }
+        while restored.running { await Task.yield() }
+        try require(selected == ["2"] && restored.orders.map(\.orderID) == ["1", "3"], "Selection leaked into print run")
         let batch = OrderBatchStore(directory: directory)
         var withoutNote = orders[0]
         withoutNote.packingNote = ""

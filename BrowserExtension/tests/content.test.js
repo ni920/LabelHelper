@@ -12,7 +12,7 @@ const recipient = {
   postalCode: "66740", city: "Saarlouis", state: "", country: "Deutschland"
 };
 
-function install({ complete = true, note = "1 × Testartikel · Gold", selected = false, detailsFail = false } = {}) {
+function install({ safari = false, complete = true, note = "1 × Testartikel · Gold", selected = false, detailsFail = false } = {}) {
   let detailReads = 0;
   const roots = new Map();
   const timers = [];
@@ -39,6 +39,8 @@ function install({ complete = true, note = "1 × Testartikel · Gold", selected 
   const location = { href: "https://www.etsy.com/your/orders/1234567890" };
   const context = vm.createContext({
     document, location,
+    navigator: { vendor: safari ? "Apple Computer, Inc." : "Google Inc." },
+    chrome: { runtime: { getManifest: () => require("../manifest.json") } },
     LabelHelperEtsy: {
       ...api,
       selectedOrderRows: () => selected ? new Map([["1234567890", {}]]) : new Map(),
@@ -87,6 +89,8 @@ test("content script reads nothing before clicking and sends a complete Unicode 
   const link = new URL(page.location.href);
   assert.equal(link.protocol, "munbyn-labeler:");
   assert.equal(link.hostname, "etsy-order");
+  assert.equal(link.searchParams.get("extension"), require("../manifest.json").version);
+  assert.equal(link.searchParams.get("browser"), "chrome");
   const payload = JSON.parse(Buffer.from(link.searchParams.get("payload"), "base64url"));
   assert.deepEqual(payload.recipient, recipient);
   assert.equal(payload.orderID, "1234567890");
@@ -94,6 +98,15 @@ test("content script reads nothing before clicking and sends a complete Unicode 
   page.timers.find(({ delay }) => delay === 1500).callback();
   assert.equal(page.button.disabled, false);
   assert.equal(page.caption.textContent, "An Label Helper senden");
+});
+
+test("Safari reports the installed extension version for batch transfers", async () => {
+  const page = install({ selected: true, safari: true });
+  await page.click();
+  const link = new URL(page.location.href);
+  assert.equal(link.hostname, "etsy-orders");
+  assert.equal(link.searchParams.get("browser"), "safari");
+  assert.equal(link.searchParams.get("extension"), require("../manifest.json").version);
 });
 
 test("browser parser exposes the renamed API while retaining the compatible app link", () => {

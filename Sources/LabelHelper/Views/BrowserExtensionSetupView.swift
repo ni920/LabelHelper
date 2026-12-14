@@ -144,7 +144,7 @@ struct BrowserExtensionSetupView: View {
     private var updateInstructions: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Browser-Erweiterung aktualisieren").font(.title3.weight(.semibold))
-            instruction(1, "Mit „Dateien aktualisieren“ kopiert Label Helper die mitgelieferten Dateien in seinen festen Erweiterungsordner.")
+            instruction(1, "Label Helper aktualisiert den eingerichteten Ordner beim Start. Mit „Dateien aktualisieren“ kannst du die Dateien manuell neu kopieren.")
             if updatePrepared {
                 Label("Dateien aktuell. Lade die Erweiterung jetzt im Browser neu.", systemImage: "checkmark.circle")
                 folderActions

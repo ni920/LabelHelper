@@ -8,6 +8,17 @@ func runApplicationDataTests() throws {
     defer { try? fileManager.removeItem(at: temporaryRoot) }
     try fileManager.createDirectory(at: temporaryRoot, withIntermediateDirectories: true)
 
+    let root = ApplicationDataManager.prepareLocation(in: temporaryRoot.appendingPathComponent("Daily")).rootURL
+    let daily = ApplicationDataManager.automaticBackupDirectory(for: root)
+    let manual = try ApplicationDataManager.createBackup(of: root, in: daily)
+    for day in 1...9 {
+        let now = Date(timeIntervalSince1970: Double(day) * 86400)
+        let first = try ApplicationDataManager.backupIfDue(of: root, date: now)
+        let second = try ApplicationDataManager.backupIfDue(of: root, date: now)
+        try require(first != nil && second == nil, "Backup interval failed")
+    }
+    let backups = try fileManager.contentsOfDirectory(atPath: daily.path)
+    try require(backups.count == 8 && backups.contains(manual.lastPathComponent), "Backup rotation affected manual backups")
     try testLegacyMigration(in: temporaryRoot.appendingPathComponent("Migration"), fileManager: fileManager)
     try testMigrationRollback(in: temporaryRoot.appendingPathComponent("MigrationRollback"))
     try testConflictingDirectories(in: temporaryRoot.appendingPathComponent("Conflict"), fileManager: fileManager)
