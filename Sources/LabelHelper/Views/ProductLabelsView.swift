@@ -11,9 +11,13 @@ struct ProductLabelsView: View {
     @State private var name = ""
     @State private var kind = ProductLabelDraft.Kind.figure
     @State private var typeCode = ""
-    @State private var includeContact = false
+    @AppStorage("productLabelIncludeContact") private var includeContact = false
+    @State private var corrections: [Int: ProductLabelBatch.Correction] = [:]
+    @State private var correctionQuantity = 1
+    @State private var batchError: String?
+    @State private var confirmReprint = false
     @State private var selectedLine: Int?
-    @State private var selectedFormat = LabelFormat.address70x36.id
+    @AppStorage("productLabelFormat") private var selectedFormat = LabelFormat.address70x36.id
     @State private var raster: LabelRaster?
     @State private var image: NSImage?
     @State private var previewError: String?
@@ -44,8 +48,10 @@ struct ProductLabelsView: View {
                 Text("Typcode für Produkt, Produktbeutel oder Karton. Ohne Versandlabel und ohne Porto.")
                     .foregroundStyle(.secondary)
                 if let order = appStore.productLabelOrder { orderControls(order) }
-                form
-                if let raster {
+                form.disabled(appStore.shippingBusy)
+                if ((appStore.productLabelOrder?.lines.isEmpty ?? true) ||
+                    appStore.productLabelOrder?.orderID.range(of: "^[0-9]{4,}$", options: .regularExpression) == nil),
+                   let raster {
                     LabeledContent("Druckformat", value: appStore.printedLabelFormat(format).sizeDescription)
                     if appStore.canPrintSelectedMaterialOverBluetooth, !bluetooth.connectionState.isReady {
                         PrinterConnectionView(appStore: appStore, bluetooth: bluetooth)
@@ -67,14 +73,25 @@ struct ProductLabelsView: View {
         }
         .onChange(of: draft, initial: true) { _, _ in render() }
         .onChange(of: appStore.productLabelOrder, initial: true) { _, order in
+            corrections = [:]
+            batchError = nil
             let lines = order?.lines ?? []
             select(lines.count == 1 && lines[0].product != nil ? lines[0] : nil)
         }
         .onChange(of: appStore.productLabelReviewSequence) { _, _ in
+            corrections = [:]
+            batchError = nil
             let lines = appStore.productLabelOrder?.lines ?? []
             select(lines.count == 1 && lines[0].product != nil ? lines[0] : nil)
         }
         .onChange(of: format) { _, _ in render() }
+        .confirmationDialog("Ganze Bestellung erneut drucken?", isPresented: $confirmReprint, titleVisibility: .visible) {
+            Button("Erneuten Druck freigeben", role: .destructive) {
+                if let order = appStore.productLabelOrder { appStore.allowProductBatchReprint(order.orderID) }
+            }
+        } message: {
+            Text("Prüfe zuerst die bereits ausgegebenen Etiketten. Nach der Freigabe druckt „Go“ die ganze Bestellung neu.")
+        }
         .onChange(of: appStore.continuousExtraFeedMM) { _, _ in render() }
     }
 
@@ -96,20 +113,28 @@ struct ProductLabelsView: View {
                             Text(line.title).tag(Optional(line.id))
                         }
                     }
+                    .disabled(appStore.shippingBusy)
                     if let selected {
                         if let quantity = selected.quantity {
-                            Text("Bestellt: \(quantity) Stück · Druck bleibt manuell.")
+                            Text("Bestellt: \(quantity) Stück").foregroundStyle(.secondary)
+                        }
+                        if selected.product == nil && corrections[selected.id] == nil {
+                            Label("Bitte diese Position unten prüfen und übernehmen.", systemImage: "exclamationmark.triangle")
                                 .foregroundStyle(.secondary)
                         }
-                        if selected.product == nil {
-                            Label("Produkt oder Variante nicht eindeutig. Bitte mit der Etsy-Position abgleichen und von Hand eintragen.",
-                                  systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(.secondary)
+                        HStack {
+                            if selected.quantity == nil {
+                                Stepper("Stückzahl: \(correctionQuantity)", value: $correctionQuantity, in: 1...100)
+                            }
+                            Button("Position übernehmen") {
+                                corrections[selected.id] = .init(name: name, kind: kind, code: typeCode,
+                                                                 quantity: selected.quantity ?? correctionQuantity)
+                                batchError = nil
+                            }
+                            .disabled(raster == nil || appStore.shippingBusy)
                         }
-                    } else {
-                        Text("Wähle die Position, für die du das Etikett brauchst.")
-                            .foregroundStyle(.secondary)
                     }
+                    batchControls(order)
                 }
             }
             .font(.callout)
@@ -118,11 +143,101 @@ struct ProductLabelsView: View {
         }
     }
 
+    @ViewBuilder
+    private func batchControls(_ order: ProductLabelOrder) -> some View {
+        let positions = ProductLabelBatch.positions(order, corrections: corrections)
+        let missing = positions.filter { $0 == nil }.count
+        let count = positions.compactMap { $0 }.reduce(0) { $0 + $1.quantity }
+        let validOrderID = order.orderID.range(of: "^[0-9]{4,}$", options: .regularExpression) != nil
+        let unappliedEdit = selectedLine.flatMap { positions.indices.contains($0) ? positions[$0] : nil }
+            .map { $0.name != name || $0.kind != kind || $0.code != typeCode ||
+                (order.lines.first { $0.id == selectedLine }?.quantity == nil && $0.quantity != correctionQuantity) } ?? false
+        if let storageError = appStore.productBatchStorageError {
+            Label(storageError, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+        }
+        if let status = appStore.productBatchStatus[order.orderID] {
+            switch status.phase {
+            case .running:
+                ProgressView("Druck: \(status.confirmed) von \(status.total)", value: Double(status.confirmed), total: Double(status.total))
+            case .complete:
+                Label("\(status.confirmed) Etiketten vom Drucker bestätigt", systemImage: "checkmark.circle")
+                Button("Erneut drucken …") { confirmReprint = true }
+                    .disabled(appStore.shippingBusy || appStore.productBatchStorageError != nil)
+            case .needsCheck:
+                Label("Angehalten: \(status.confirmed) von \(status.total) bestätigt. Bitte Ausdrucke prüfen.",
+                      systemImage: "exclamationmark.triangle")
+                if let issue = status.issue { Text(issue).foregroundStyle(.secondary) }
+                Button("Druck erneut freigeben …") { confirmReprint = true }
+                    .disabled(appStore.shippingBusy || appStore.productBatchStorageError != nil)
+            }
+        } else {
+            if !validOrderID {
+                Text("Ohne Etsy-Bestellnummer ist nur Einzeldruck möglich.").foregroundStyle(.secondary)
+            }
+            if unappliedEdit {
+                Text("Bitte die bearbeitete Position übernehmen, bevor du druckst.").foregroundStyle(.secondary)
+            }
+            if count > 0 {
+                DisclosureGroup("Druckliste") {
+                    ForEach(Array(positions.enumerated()), id: \.offset) { row in
+                        if let item = row.element {
+                            Text("\(item.quantity) × \(item.name) · \(item.kind.rawValue) · \(item.code)")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            }
+            if missing > 0 {
+                Text("\(missing) Position(en) noch offen. Erst prüfen, dann alle Etiketten zusammen drucken.")
+                    .foregroundStyle(.secondary)
+            }
+            if count > ProductLabelBatch.maximumLabels {
+                Text("Maximal \(ProductLabelBatch.maximumLabels) Etiketten pro Bestellung im Ein-Klick-Druck.")
+                    .foregroundStyle(.secondary)
+            }
+            if manufacturer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("Hersteller einmal unten eintragen. Das Profil bleibt gespeichert.").foregroundStyle(.secondary)
+            }
+            if !appStore.canPrintSelectedMaterialOverBluetooth {
+                Text("Der Ein-Klick-Druck braucht Bluetooth mit passender Firmware. Einzelne Etiketten sind weiter per USB möglich.")
+                    .foregroundStyle(.secondary)
+                if let raster {
+                    Button("Nur dieses Etikett über USB drucken") { printLabel(raster) }.disabled(appStore.shippingBusy)
+                }
+            } else if !bluetooth.connectionState.isReady {
+                PrinterConnectionView(appStore: appStore, bluetooth: bluetooth)
+            }
+            Button("Go · \(count) Etiketten drucken", systemImage: "printer") { startBatch(order) }
+                .buttonStyle(.borderedProminent)
+                .disabled(!validOrderID || unappliedEdit || appStore.productBatchStorageError != nil || missing > 0 || count == 0 || count > ProductLabelBatch.maximumLabels ||
+                          manufacturer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                          appStore.shippingBusy || !appStore.canPrintSelectedMaterialOverBluetooth ||
+                          !bluetooth.connectionState.isReady)
+            if let batchError { Label(batchError, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+        }
+    }
+
+    private func startBatch(_ order: ProductLabelOrder) {
+        batchError = nil
+        do {
+            let jobs = try ProductLabelBatch.make(order: order, corrections: corrections, profile: draft, render: printableRaster)
+            appStore.printProductBatch(jobs, orderID: order.orderID)
+        } catch { batchError = error.localizedDescription }
+    }
+
+    private func printableRaster(_ draft: ProductLabelDraft) throws -> LabelRaster {
+        let pdf = try ProductLabelWriter.makePDF(draft, format: format)
+        let rendered = try LabelRenderer.render(pdfData: pdf, format: format)
+        return appStore.applyingMaterialCutGuide(to: rendered)
+    }
+
     private func select(_ line: ProductLabelOrder.Line?) {
         selectedLine = line?.id
-        name = line?.product?.name ?? ""
-        kind = line?.product?.kind ?? .figure
-        typeCode = line?.product?.code ?? ""
+        let correction = line.flatMap { corrections[$0.id] }
+        correctionQuantity = correction?.quantity ?? 1
+        name = correction?.name ?? line?.product?.name ?? ""
+        kind = correction?.kind ?? line?.product?.kind ?? .figure
+        typeCode = correction?.code ?? line?.product?.code ?? ""
     }
 
     private var productNameBinding: Binding<String> {
@@ -195,9 +310,7 @@ struct ProductLabelsView: View {
         image = nil
         raster = nil
         do {
-            let pdf = try ProductLabelWriter.makePDF(draft, format: format)
-            let rendered = try LabelRenderer.render(pdfData: pdf, format: format)
-            let printable = appStore.applyingMaterialCutGuide(to: rendered)
+            let printable = try printableRaster(draft)
             guard let preview = LabelPreviewRenderer.image(from: printable) else {
                 throw LabelRendererError.cannotCreateBitmap
             }

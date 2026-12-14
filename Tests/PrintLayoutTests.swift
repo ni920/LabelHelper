@@ -16,6 +16,7 @@ struct PrintLayoutTests {
         do {
             try runTests()
             try await checkOrderBatch()
+            try await checkProductLabelBatch()
         } catch {
             fputs("Print layout tests failed: \(error)\n", stderr)
             exit(1)
@@ -132,6 +133,66 @@ struct PrintLayoutTests {
             _ = try ProductLabelWriter.makePDF(draft, format: .custom(widthMM: 20, heightMM: 15))
             throw TestFailure.assertion("Accepted a label that cannot fit")
         } catch ProductLabelWriter.InputError.doesNotFit {}
+    }
+
+    @MainActor
+    private static func checkProductLabelBatch() async throws {
+        let order = ProductLabelOrder(orderID: "12345", packingNote: "2 × Bruno Schlüsselanhänger\n1 × Caplo Dekofigur")
+        let format = LabelFormat.custom(widthMM: 50, heightMM: 30)
+        let profile = ProductLabelDraft(manufacturer: "Beispiel GmbH")
+        func raster(_ draft: ProductLabelDraft) throws -> LabelRaster {
+            let pdf = try ProductLabelWriter.makePDF(draft, format: format)
+            return try LabelRenderer.render(pdfData: pdf, format: format)
+        }
+
+        let jobs = try ProductLabelBatch.make(order: order, corrections: [:], profile: profile, render: raster)
+        try require(jobs.map(\.quantity) == [2, 1], "Did not take exact ordered quantities")
+        try require(jobs[0].raster != jobs[1].raster, "Separate products used the same raster")
+        var sent: [LabelRaster] = []
+        var progress: [Int] = []
+        try await ProductLabelBatch.send(jobs, using: { sent.append($0) }, onConfirmed: { progress.append($0) })
+        try require(sent == [jobs[0].raster, jobs[0].raster, jobs[1].raster] && progress == [1, 2, 3],
+                    "Wrong order, number or acknowledgements")
+
+        enum SimulatedFailure: Error { case paper, storage }
+        sent = []; progress = []
+        do {
+            try await ProductLabelBatch.send(jobs, using: {
+                sent.append($0)
+                if sent.count == 2 { throw SimulatedFailure.paper }
+            }, onConfirmed: { progress.append($0) })
+            throw TestFailure.assertion("Printer failure did not stop the job")
+        } catch SimulatedFailure.paper {}
+        try require(sent.count == 2 && progress == [1], "Sent more labels after an ambiguous failure")
+
+        sent = []
+        do {
+            try await ProductLabelBatch.send(jobs, using: { sent.append($0) },
+                                              onConfirmed: { _ in throw SimulatedFailure.storage })
+            throw TestFailure.assertion("Lost print record did not stop the job")
+        } catch SimulatedFailure.storage {}
+        try require(sent.count == 1, "Continued printing without saving progress")
+
+        let mixed = ProductLabelOrder(orderID: "12346", packingNote: "2 × Bruno Schlüsselanhänger\n1 × Unbekannt")
+        var renders = 0
+        do {
+            _ = try ProductLabelBatch.make(order: mixed, corrections: [:], profile: profile, render: {
+                renders += 1
+                return try raster($0)
+            })
+            throw TestFailure.assertion("Silently dropped an unresolved Wobbl")
+        } catch ProductLabelBatch.PlanError.unresolved {}
+        try require(renders == 0, "Rendered before checking all matching positions")
+        let fix = ProductLabelBatch.Correction(name: "Milo", kind: .figure, code: "WB-MILO-FIG", quantity: 1)
+        let corrected = try ProductLabelBatch.make(order: mixed, corrections: [1: fix], profile: profile, render: raster)
+        try require(corrected.map(\.quantity) == [2, 1], "Correction did not restore the full order")
+
+        do {
+            let oversized = ProductLabelOrder(orderID: "12347", packingNote: "101 × Bruno Schlüsselanhänger")
+            _ = try ProductLabelBatch.make(order: oversized, corrections: [:], profile: profile, render: raster)
+            throw TestFailure.assertion("Allowed unsafe print count")
+        } catch ProductLabelBatch.PlanError.tooMany {}
+        print("Product batch tests passed: quantities, order, preflight, manual correction, printer and progress-save failure")
     }
 
     private static func checkProductLabelAutofill() throws {

@@ -171,3 +171,73 @@ struct ProductLabelOrder: Equatable {
         return Set(folded.components(separatedBy: .alphanumerics.inverted).filter { !$0.isEmpty })
     }
 }
+
+struct ProductLabelBatch {
+    struct Correction {
+        let name: String
+        let kind: ProductLabelDraft.Kind
+        let code: String
+        let quantity: Int
+    }
+
+    struct Job {
+        let raster: LabelRaster
+        let quantity: Int
+    }
+
+    enum PlanError: LocalizedError {
+        case noPositions, unresolved, tooMany, layout(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .noPositions: "Keine Etsy-Artikeldaten für diese Bestellung."
+            case .unresolved: "Bitte unklare Artikel oder fehlende Stückzahlen zuerst prüfen."
+            case .tooMany: "Der Ein-Klick-Druck ist auf 100 Etiketten pro Bestellung begrenzt."
+            case .layout(let message): message
+            }
+        }
+    }
+
+    static let maximumLabels = 100
+
+    static func positions(_ order: ProductLabelOrder, corrections: [Int: Correction]) -> [Correction?] {
+        order.lines.map { line in
+            if let correction = corrections[line.id] { return correction }
+            guard let product = line.product, let quantity = line.quantity else { return nil }
+            return Correction(name: product.name, kind: product.kind, code: product.code, quantity: quantity)
+        }
+    }
+
+    static func make(order: ProductLabelOrder, corrections: [Int: Correction],
+                     profile: ProductLabelDraft, render: (ProductLabelDraft) throws -> LabelRaster) throws -> [Job] {
+        let positions = positions(order, corrections: corrections)
+        guard !positions.isEmpty else { throw PlanError.noPositions }
+        let resolved = positions.compactMap { $0 }
+        guard resolved.count == positions.count, resolved.allSatisfy({ (1...999).contains($0.quantity) }) else {
+            throw PlanError.unresolved
+        }
+        guard resolved.reduce(0, { $0 + $1.quantity }) <= maximumLabels else { throw PlanError.tooMany }
+
+        return try resolved.map { item in
+            var draft = profile
+            draft.name = item.name
+            draft.kind = item.kind
+            draft.typeCode = item.code
+            do { return Job(raster: try render(draft), quantity: item.quantity) }
+            catch { throw PlanError.layout("\(item.name) · \(item.code): \(error.localizedDescription)") }
+        }
+    }
+
+    @MainActor
+    static func send(_ jobs: [Job], using submit: (LabelRaster) async throws -> Void,
+                     onConfirmed: (Int) throws -> Void) async throws {
+        var count = 0
+        for job in jobs {
+            for _ in 0..<job.quantity {
+                try await submit(job.raster)
+                count += 1
+                try onConfirmed(count)
+            }
+        }
+    }
+}

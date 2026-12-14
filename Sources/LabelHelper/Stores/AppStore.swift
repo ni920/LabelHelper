@@ -46,6 +46,20 @@ final class AppStore: ObservableObject {
     @Published private(set) var productLabelReviewSequence = 0
     @Published private var selectedProductLabelOrder: ProductLabelOrder?
 
+    struct ProductBatchStatus: Codable {
+        enum Phase: String, Codable { case running, complete, needsCheck }
+        let phase: Phase
+        let confirmed: Int
+        let total: Int
+        var issue: String? = nil
+    }
+    @Published private(set) var productBatchStatus: [String: ProductBatchStatus] = [:]
+    @Published private(set) var productBatchStorageError: String?
+    private var productBatchStatusURL: URL {
+        applicationDataLocation.rootURL.appendingPathComponent("Produktetiketten-Druckstatus.json")
+    }
+
+
     var productLabelOrder: ProductLabelOrder? {
         if let selectedProductLabelOrder { return selectedProductLabelOrder }
         guard let orderID = activeBrowserOrder?.orderID ?? activeCSVOrderID else { return nil }
@@ -233,6 +247,7 @@ final class AppStore: ObservableObject {
         combinedLabel = defaults.data(forKey: Keys.combinedLabel)
             .flatMap { try? JSONDecoder().decode(CombinedLabelSettings.self, from: $0) } ?? .standard
         continuousExtraFeedMM = defaults.double(forKey: Keys.continuousExtraFeedMM)
+        restoreProductBatchStatuses()
         lastMessage = applicationDataLocation.warning ?? (applicationDataLocation.migratedLegacyData
             ? "Die lokalen App-Daten wurden sicher in den neuen Label-Helper-Ordner verschoben."
             : nil)
@@ -508,6 +523,69 @@ final class AppStore: ObservableObject {
                 self?.lastMessage = "Testetikett wurde vom RW403B gedruckt."
             case .failure(let error):
                 self?.lastMessage = "Testdruck fehlgeschlagen: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func restoreProductBatchStatuses() {
+        let url = productBatchStatusURL
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            productBatchStatus = try JSONDecoder().decode([String: ProductBatchStatus].self, from: Data(contentsOf: url))
+                .mapValues { status in
+                    status.phase == .running
+                        ? .init(phase: .needsCheck, confirmed: status.confirmed, total: status.total, issue: "Die App wurde während des Drucks geschlossen.")
+                        : status
+                }
+        } catch { productBatchStorageError = "Der gespeicherte Produktdruckstatus konnte nicht gelesen werden." }
+    }
+
+    private func saveProductBatchStatus(_ status: ProductBatchStatus?, orderID: String) throws {
+        var next = productBatchStatus
+        next[orderID] = status
+        do {
+            try JSONEncoder().encode(next).write(to: productBatchStatusURL, options: .atomic)
+            productBatchStatus = next
+        } catch {
+            productBatchStorageError = "Der Produktdruckstatus konnte nicht gespeichert werden. Bitte prüfe die Ausdrucke."
+            throw error
+        }
+    }
+
+    func allowProductBatchReprint(_ orderID: String) {
+        guard !shippingBusy, productBatchStorageError == nil else { return }
+        try? saveProductBatchStatus(nil, orderID: orderID)
+    }
+
+    func printProductBatch(_ jobs: [ProductLabelBatch.Job], orderID: String) {
+        guard !shippingBusy, productBatchStatus[orderID] == nil, productBatchStorageError == nil,
+              orderID.range(of: "^[0-9]{4,}$", options: .regularExpression) != nil,
+              canPrintSelectedMaterialOverBluetooth, bluetooth.connectionState.isReady,
+              !jobs.isEmpty, jobs.allSatisfy({ (1...ProductLabelBatch.maximumLabels).contains($0.quantity) }) else { return }
+        let count = jobs.reduce(0) { $0 + $1.quantity }
+        guard count <= ProductLabelBatch.maximumLabels else { return }
+        // Persist the attempt before the first label can reach the printer.
+        do { try saveProductBatchStatus(.init(phase: .running, confirmed: 0, total: count), orderID: orderID) }
+        catch { return }
+        let paperType = selectedPaperType
+        printInProgress = true
+        Task { @MainActor [self] in
+            var confirmed = 0
+            defer { printInProgress = false }
+            do {
+                try await ProductLabelBatch.send(jobs, using: { raster in
+                    try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
+                        bluetooth.printRaster(raster, paperType: paperType) { reply.resume(with: $0) }
+                    }
+                }, onConfirmed: { completed in
+                    confirmed = completed
+                    try saveProductBatchStatus(.init(phase: .running, confirmed: completed, total: count), orderID: orderID)
+                })
+                try saveProductBatchStatus(.init(phase: .complete, confirmed: confirmed, total: count), orderID: orderID)
+            } catch {
+                let status = ProductBatchStatus(phase: .needsCheck, confirmed: confirmed, total: count, issue: error.localizedDescription)
+                do { try saveProductBatchStatus(status, orderID: orderID) }
+                catch { productBatchStatus[orderID] = status }
             }
         }
     }

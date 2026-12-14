@@ -125,14 +125,18 @@ Postanschrift und E-Mail können zusätzlich mitgedruckt werden; Kontaktdaten
 werden nur lokal als Voreinstellungen gespeichert. Das Produktetikett hat eine
 eigene Rastervorschau und verändert keine Versandaufträge oder Briefmarken.
 
-Nach der Übernahme einer Etsy-Bestellung bietet der Bereich die Artikel aus
-ihrem Packhinweis an (Browser-Erweiterung oder CSV, sofern Artikeldaten
-vorliegen). Bei bekannten Wobbls mit eindeutiger Variante werden Name, Variante
-und Typcode vorausgefüllt. Bei mehreren Positionen wählst du den Artikel aus;
-die Stückzahl wird angezeigt. Unbekannte oder mehrdeutige Positionen erfordern
-eine manuelle Eingabe. Im Sammeldruck öffnet das Etikett-Symbol die
-Produktdaten der jeweiligen Bestellung. Gedruckt wird nur nach Klick auf
-„Jetzt drucken“.
+Nach der Übernahme einer Etsy-Bestellung liest der Bereich die Artikel aus
+ihrem Packhinweis (Browser-Erweiterung oder CSV, sofern Artikeldaten enthalten
+sind). Bei bekannten Wobbls werden Name, Variante und Typcode vorausgefüllt.
+Herstellerprofil und Format bleiben gespeichert. **Go** rendert zunächst alle
+Positionen und sendet dann die bestellte Anzahl Etiketten einzeln an den
+verbundenen Bluetooth-Drucker. Bei unklaren Positionen wird vorab geprüft und
+korrigiert. Der Ein-Klick-Druck braucht eine Etsy-Bestellnummer und ist auf
+100 Etiketten begrenzt. Ein Fehler stoppt den Auftrag; bestätigte Ausgaben
+werden pro Bestellung lokal protokolliert. Ein erneuter Druck muss bewusst
+freigegeben werden. Im Sammeldruck öffnet das Etikett-Symbol die Produktdaten
+der jeweiligen Bestellung. Porto und Versandetiketten bleiben separat.
+
 
 ### Etiketten und Endlosrollen
 
