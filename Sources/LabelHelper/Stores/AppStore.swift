@@ -229,11 +229,15 @@ final class AppStore: ObservableObject {
     )
     let defaults: UserDefaults
     let companyID: String
+    @Published var etsyBusy = false
+    @Published var etsyMessage = ""
+    @Published var etsyLogin: EtsyLogin?
+    @Published var etsyCandidate: EtsySession?
     @Published var dhlBusy = false
     @Published var dhlLinks: [String: URL] = [:]
     @Published var dhlCatalog: [String: String] = [:]
     var canSwitchCompany: Bool {
-        !shippingBusy && !dhlBusy && fileImport == nil && pendingImports.isEmpty &&
+        !shippingBusy && !etsyBusy && !dhlBusy && fileImport == nil && pendingImports.isEmpty &&
         !showBrowserOrderReview && !showEtsyImportReview && !showPrinterConnection &&
         previewJob == nil && postagePreview == nil && letterFlowPreview == nil
     }
@@ -337,7 +341,7 @@ final class AppStore: ObservableObject {
     }
 
     var canManageApplicationData: Bool {
-        !shippingBusy && !dhlBusy
+        !shippingBusy && !etsyBusy && !dhlBusy
     }
 
     var selectedLabelFormat: LabelFormat {

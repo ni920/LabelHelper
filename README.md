@@ -33,7 +33,7 @@ und verarbeitet alle Versanddaten lokal auf dem Mac.
 - **Direkter Bluetooth-Druck** ohne Cloud-Dienst oder Zwischenserver
 - **Versandübersicht** für Briefe, Paketlabel und gespeicherte Entwürfe
 - **Exakte Vorschau** der später übertragenen Schwarz-Weiß-Druckdaten
-- **Etsy-Übernahme** per Browser-Erweiterung oder CSV-Import
+- **Etsy-Übernahme** per [Open API](docs/etsy/README.md), Browser-Erweiterung oder CSV-Import
 - **Vorgestanzte Etiketten und 100-mm-Endlosrollen**
 - **Universal-2-App** für Apple Silicon und Intel-Macs
 - **Automatische Updates** über den integrierten Sparkle-Updater
@@ -42,7 +42,7 @@ und verarbeitet alle Versanddaten lokal auf dem Mac.
 
 **Einstellungen → Firmen** verwaltet getrennte Arbeitsbereiche. Das erste Profil verwendet den vorhandenen Datenordner und die bisherigen Einstellungen. Weitere Firmen haben eigene Datenordner, Entwürfe, Produktkataloge, Druckaufträge, Briefmarken und Verläufe. Der Mac, die Bluetooth-Verbindung, die Browser-Erweiterung und die App-Updates werden gemeinsam genutzt. Die Trennung ist organisatorisch. Alle Profile sind für denselben macOS-Benutzer zugänglich.
 
-Oben in der Seitenleiste wechselst du die Firma. Kontrolliere beim Import die aktive Firma. Die Etsy-Shop-Bezeichnung dient zur Orientierung. Beim Browser-Import mit mehreren Firmen bestätigst du das Zielprofil. CSV-Dateien gehören zur aktiven Firma. Eine Etsy-API-Anmeldung ist noch nicht enthalten.
+Oben in der Seitenleiste wechselst du die Firma. Kontrolliere beim Import die aktive Firma. Die Etsy-Shop-Bezeichnung dient zur Orientierung. Beim Browser-Import mit mehreren Firmen bestätigst du das Zielprofil. CSV-Dateien gehören zur aktiven Firma. Du kannst pro Firma einen eigenen Etsy-Shop über die [Etsy Open API](docs/etsy/README.md) verbinden. Der Zugriff ist auf das Lesen von Bestellungen beschränkt.
 
 **Profil exportieren** speichert eine unverschlüsselte `.labelprofile`-Datei mit Kontaktdaten, Layouts, Druckeinstellungen, lokalem Produktkatalog und gemerkten Zuordnungen. Bewahre sie privat auf. Ein Import legt eine neue Firma an. Kundendaten aus Aufträgen, Briefmarkenbestand, Verlauf, Schlüssel und die Freigabe für den DHL-Echtbetrieb werden nicht übertragen. Für Aufträge nutze die separate Datensicherung der jeweiligen Firma.
 
@@ -138,7 +138,7 @@ gespeichertes Format, auch wenn die Voreinstellung später geändert wird.
 
 ### Produktetiketten
 
-1. Sende die Bestellung aus Etsy mit **An Label Helper senden** oder importiere eine Etsy-CSV mit Adresse, Artikelname, Menge und Varianten.
+1. Rufe im Versand über **Etsy abrufen** neue Bestellungen ab, sende die Bestellung aus Etsy mit **An Label Helper senden** oder importiere eine Etsy-CSV mit Adresse, Artikelname, Menge und Varianten.
 2. Wähle im **Versand** die gewünschte Bestellung aus. **Produktetiketten** übernimmt diese Auswahl direkt. Du kannst oben die Bestellung wechseln.
 3. Ohne Profil erscheinen Artikelname und Optionen als Vorschlag. Bestätige die Angaben einmal mit **Übernehmen & merken**. Bei bekannten Artikeln stehen Produktname, Variante, Typcode und Menge bereits fest. Die App zeigt zuerst die nächste unklare Position. **Übernehmen** gilt für diese Bestellung. **Übernehmen & merken** speichert auf diesem Mac Name, Variante und Typcode für denselben Artikeltitel mit denselben Optionen. **Vergessen** entfernt die Zuordnung. Die Menge kommt aus der aktuellen Bestellung.
 4. Der Absender ist als Hersteller voreingestellt. Format, abweichender Hersteller und optionale Kontaktdaten bleiben pro Firma gespeichert. Prüfe die **Druckliste** und den Typcode (etwa `ART-01`) vor dem Druck.

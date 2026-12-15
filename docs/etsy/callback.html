@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label Helper · Etsy</title>
+<h1>Etsy-Anmeldung</h1>
+<p>Öffne Label Helper, um deinen Shop zu bestätigen. Gib diese Adresse nicht weiter.</p>
+<a hidden id="open">Label Helper öffnen</a>
+<script>
+const input = new URLSearchParams(location.search);
+const link = document.getElementById("open");
+if (input.get("state") && input.get("code") && !input.has("error")) {
+  const params = new URLSearchParams({state:input.get("state"),code:input.get("code")});
+  link.href = "munbyn-labeler://etsy-auth?" + params;
+  link.hidden = false;
+  location.replace(link.href);
+} else {
+  document.querySelector("p").textContent = "Anmeldung nicht abgeschlossen. Bitte in Label Helper erneut starten.";
+}
+</script>
+</html>

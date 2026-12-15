@@ -15,6 +15,7 @@ struct PrintLayoutTests {
     static func main() async {
         do {
             try runTests()
+            try await checkEtsyAPI()
             try await checkOrderBatch()
             try await checkProductLabelBatch()
         } catch {
@@ -111,6 +112,71 @@ struct PrintLayoutTests {
                    .init(name: "Dose", code: "DOSE", aliases: nil)],
         variants: [.init(name: "Rot", code: "R", aliases: ["Rubin"]), .init(name: "Blau", code: "B", aliases: nil)],
         exclusions: ["Set", "Mini", "STL"])
+
+    @MainActor
+    private static func checkEtsyAPI() async throws {
+        let login = try EtsyLogin(key: "client", secret: "private", redirect: "https://example.org/callback")
+        let url = login.authorizationURL.absoluteString
+        try require(url.contains("scope=transactions_r") && url.contains("code_challenge_method=S256")
+                    && !url.contains(login.verifier) && !url.contains(login.secret), "Incorrect OAuth scope or leaked secret")
+        let code = try login.code(URL(string: "munbyn-labeler://etsy-auth?state=\(login.state)&code=A%2BB")!)
+        try require(code == "A+B", "Invalid callback decoding")
+        for bad in ["https://example.org/callback?state=wrong&code=A",
+                    "https://example.net/callback?state=\(login.state)&code=A",
+                    "munbyn-labeler://etsy-auth?state=\(login.state)&code=A&code=B"] {
+            do {
+                _ = try login.code(URL(string: bad)!)
+                throw TestFailure.assertion("Accepted wrong OAuth state or URL")
+            } catch EtsyFailure.callback {}
+        }
+        let api = EtsyAPI(key: login.key, secret: login.secret) { request in
+            try require(request.url?.host == "api.etsy.com" && request.value(forHTTPHeaderField: "x-api-key") == "client:private", "Invalid Etsy request")
+            switch request.url?.path {
+            case "/v3/public/oauth/token":
+                let form = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                let refresh = form.contains("grant_type=refresh_token")
+                try require(refresh ? form.contains("refresh_token=rotate") :
+                                form.contains("code_verifier=" + login.verifier) && form.contains("code=A%2BB"), "Invalid OAuth body")
+                let token = refresh ? "new" : "old"
+                return (Data(#"{"access_token":"123.\#(token)","refresh_token":"rotate","expires_in":3600}"#.utf8), 200)
+            case "/v3/application/users/123/shops":
+                return (Data(#"{"shop_id":456,"user_id":123,"shop_name":"Sample"}"#.utf8), 200)
+            case "/v3/application/shops/456/receipts":
+                try require(request.value(forHTTPHeaderField: "Authorization") == "Bearer 123.new" &&
+                            request.url!.query!.contains("was_shipped=false"), "Invalid receipt request")
+                let first = request.url!.query!.contains("offset=0")
+                let address = first ? #""name":"Test","first_line":"Weg 1","zip":"12345","city":"Berlin","country_iso":"DE","# : ""
+                let receipt = #"""
+                {"count":2,"results":[{"receipt_id":\#(first ? 12345 : 67890),"seller_user_id":123,
+                \#(address)"is_paid":true,"is_shipped":false,"status":"Paid","transactions":[
+                {"title":"Keramik\nTasse","quantity":2,"is_digital":false,"variations":[{"formatted_value":"Blau"}]},
+                {"title":"Datei","quantity":1,"is_digital":true}]}]}
+                """#
+                return (Data(receipt.utf8), 200)
+            default: throw TestFailure.assertion("Unexpected Etsy endpoint")
+            }
+        }
+        let session = try await api.connect(login, code: code)
+        let refreshed = try await api.refresh(session)
+        let orders = try await api.orders(refreshed)
+        try require(orders.map(\.orderID) == ["12345","67890"] && orders[0].packingNote == "2 × Keramik Tasse · Blau"
+                    && orders[0].recipient.isComplete && orders[1].excluded == true, "Incorrect Etsy order conversion")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let batch = OrderBatchStore(directory: directory)
+        try require(batch.add(orders) && batch.add(orders) && batch.orders.count == 2, "Duplicate Etsy import")
+        let fallback = BatchOrder(orderID: "67890", recipient: orders[0].recipient, packingNote: "")
+        try require(batch.add([fallback]) && batch.orders[1].addressReady && batch.orders[1].excluded == true,
+                    "Address fallback lost or selected without review")
+        var wrong = refreshed
+        wrong.token = .init(access_token: "999.bad", refresh_token: "other", expires_in: 1)
+        do {
+            _ = try await api.orders(wrong)
+            throw TestFailure.assertion("Accepted wrong shop account")
+        } catch EtsyFailure.account {}
+        print("Etsy fixtures passed: PKCE, callback, shop identity, refresh, pagination, variants and missing address")
+    }
 
     private static func checkProductLabels() throws {
         let local = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -42,7 +42,9 @@ struct CompanySettings: View {
                     TextField("Profilname", text: $name)
                     Button("Umbenennen") { companies.save(name, create: false) }.disabled(name == companies.current)
                 }
-                TextField("Etsy-Shop (Bezeichnung)", text: $shop)
+                if store.defaults.string(forKey: "etsyConnectedID") == nil {
+                    TextField("Shop-Notiz (optional)", text: $shop)
+                }
                 Text("Absender und Hersteller legst du unter Allgemein fest. Bestellungen, Briefmarken und Verlauf sind je Firma getrennt.")
                     .foregroundStyle(.secondary).font(.callout)
             }
@@ -59,6 +61,7 @@ struct CompanySettings: View {
                 Text("Enthält Absender, Kontaktdaten, Layouts, Druckeinstellungen und Produktregeln. Zugangsdaten, Bestellungen und Porto bleiben auf diesem Mac.")
                     .foregroundStyle(.secondary).font(.callout)
             }
+            EtsySettings(store: store)
             DHLSettings(store: store)
         }
         .disabled(!store.canSwitchCompany)

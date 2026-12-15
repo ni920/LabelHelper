@@ -9,7 +9,7 @@ struct CompanyArchive {
         "continuousExtraFeedMM", "postageLabelFormatID", "postageCutGuides", "letterFlowAutoCopyTracking",
         "productLabelManufacturer", "productLabelAddress", "productLabelEmail", "productLabelIncludeContact",
         "productLabelFormat", "productLayouts", "autoProductRules", "productProfileDisabled", "batchWithPostage", "batchPostageAmount",
-        "printSpeed", "printDensity", "etsyShop", "productNamePattern", "typeCodePattern", "dhlEmail", "automaticBackup"
+        "printSpeed", "printDensity", "etsyShop", "etsyAutoImport", "productNamePattern", "typeCodePattern", "dhlEmail", "automaticBackup"
     ]
     private static func allowed(_ key: String) -> Bool {
         keys.contains(key) || key.hasPrefix("productLabel.match.")

@@ -42,7 +42,7 @@ extension AppStore {
 
     func selectedBatchOrders(excluding printed: Set<String>) -> [BatchOrder] {
         return orderBatch.orders.filter {
-            !$0.submitted && $0.excluded != true && $0.recipient.isComplete && !printed.contains($0.orderID)
+            !$0.submitted && $0.excluded != true && $0.addressReady && !printed.contains($0.orderID)
         }
     }
 

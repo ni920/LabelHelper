@@ -51,7 +51,9 @@ struct LabelHelperApp: App {
                 .id(appStore.companyID)
                 .frame(minWidth: 920, minHeight: 620)
                 .onOpenURL { url in
-                    if companies.receive(url) { appDelegate.updates.observeTransfer(url) }
+                    if url.scheme == "munbyn-labeler", url.host == "etsy-auth" {
+                        appStore.finishEtsyLogin(url)
+                    } else if companies.receive(url) { appDelegate.updates.observeTransfer(url) }
                     NSApp.activate(ignoringOtherApps: true)
                     NSApp.windows.first(where: { $0.identifier?.rawValue == "main" })?.makeKeyAndOrderFront(nil)
                 }

@@ -49,7 +49,7 @@ struct OrderBatchView: View {
     }
 
     private func orderList(_ visible: [BatchOrder], printed: Set<String>) -> some View {
-        let selectable = visible.filter { !$0.submitted && !printed.contains($0.orderID) && $0.recipient.isComplete }
+        let selectable = visible.filter { !$0.submitted && !printed.contains($0.orderID) && $0.addressReady }
         let all = selectable.allSatisfy { $0.excluded != true }
         return VStack(spacing: 6) {
             TextField("Name oder Bestellnummer", text: $search)
@@ -63,7 +63,7 @@ struct OrderBatchView: View {
             }.font(.callout).padding(.horizontal, 14)
             List(visible, selection: $appStore.selectedBatchID) { entry in
                 let duplicate = printed.contains(entry.orderID)
-                let locked = entry.submitted || duplicate || !entry.recipient.isComplete
+                let locked = entry.submitted || duplicate || !entry.addressReady
                 HStack(spacing: 10) {
                     Toggle("Drucken", isOn: Binding(
                         get: { !locked && entry.excluded != true },
@@ -114,7 +114,7 @@ struct OrderBatchView: View {
                             Label("Keine Hausnummer erkannt. Bitte Adresse prüfen.", systemImage: "exclamationmark.triangle")
                                 .font(.callout).foregroundStyle(.orange)
                         }
-                        if entry.recipient.isComplete, settings.sender.isComplete {
+                        if entry.addressReady, settings.sender.isComplete {
                             BatchPreview(settings: settings)
                             if withPostage && stamp == nil {
                                 Text(index == nil ? "Abgewählt · Vorschau ohne Porto" : "Keine passende Marke verfügbar")
@@ -255,7 +255,7 @@ private struct BatchAddressEditor: View {
             Text(editing ? "Adresse bearbeiten" : order.recipient.singleLine)
                 .lineLimit(3).textSelection(.enabled)
         }
-        .onAppear { editing = !order.recipient.isComplete }
+        .onAppear { editing = !order.addressReady }
     }
 
     private func field(_ label: String, _ key: KeyPath<RecipientAddress, String>) -> some View {

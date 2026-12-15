@@ -140,6 +140,7 @@ struct ContentView: View {
             .disabled(appStore.shippingBusy)
             .padding(.horizontal, 18).padding(.vertical, 12)
             Divider()
+            EtsySyncBar(store: appStore)
             OrderBatchView(appStore: appStore, batch: appStore.orderBatch,
                            postage: appStore.postage, bluetooth: appStore.bluetooth,
                            openHistory: { appStore.selection = .labels })

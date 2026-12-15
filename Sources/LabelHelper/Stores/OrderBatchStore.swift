@@ -9,6 +9,10 @@ struct BatchOrder: Identifiable, Codable, Equatable {
     var excluded: Bool? = nil
     var packingNote: String
     var submitted = false
+    var etsyAPIShop: Int64?
+    var addressReady: Bool {
+        recipient.isComplete && (etsyAPIShop == nil || !recipient.country.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
 
     func matches(_ other: Self) -> Bool {
         if !orderID.isEmpty, orderID != "Unbekannt", !orderID.hasPrefix("Zeile-") {
@@ -48,6 +52,11 @@ final class OrderBatchStore: ObservableObject {
         var enriched = 0
         for entry in additions {
             if let index = updated.firstIndex(where: { $0.matches(entry) }) {
+                if updated[index].etsyAPIShop != nil, entry.etsyAPIShop == nil, !updated[index].submitted,
+                   !updated[index].addressReady, entry.recipient.isComplete, !entry.recipient.country.isEmpty {
+                    updated[index].recipient = entry.recipient
+                    // Preserve exclusion until the user checks the recovered address.
+                }
                 if !updated[index].submitted, updated[index].packingNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                    !entry.packingNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     updated[index].packingNote = entry.packingNote
@@ -57,9 +66,12 @@ final class OrderBatchStore: ObservableObject {
                 updated.append(entry)
             }
         }
+        let recovered = zip(orders, updated).filter { !$0.addressReady && $1.addressReady }.count
         let count = updated.count - orders.count
         guard updated == orders || save(updated) else { return false }
-        if count > 0 {
+        if recovered > 0 {
+            message = "\(recovered) Adressen ergänzt. Bitte prüfen und zum Druck auswählen."
+        } else if count > 0 {
             message = "\(count) hinzugefügt · \(updated.count) im Sammeldruck."
         } else {
             message = enriched > 0 ? "\(enriched) Packhinweise ergänzt." : "Bereits im Sammeldruck."
