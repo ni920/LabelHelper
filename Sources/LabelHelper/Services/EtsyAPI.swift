@@ -22,6 +22,7 @@ enum EtsyFailure: LocalizedError {
 }
 
 struct EtsyLogin {
+    static let centralCallback = "https://nico-saia.com/labelhelper/etsy/callback"
     let key: String
     let secret: String
     let redirect: String
@@ -34,7 +35,7 @@ struct EtsyLogin {
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    init(key: String, secret: String, redirect: String) throws {
+    init(key: String, secret: String, redirect: String = EtsyLogin.centralCallback) throws {
         guard [key, secret].allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_".contains($0)) } }),
               let url = URLComponents(string: redirect), url.scheme == "https", url.host?.isEmpty == false,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil, url.url != nil

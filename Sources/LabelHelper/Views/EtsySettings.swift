@@ -60,7 +60,10 @@ struct EtsySettings: View {
     @AppStorage("etsyAutoImport") private var automatic = false
     @State private var key = ""
     @State private var secret = ""
-    @State private var redirect = ""
+    @State private var customRedirect = ""
+    @State private var useCustomRedirect = false
+    @State private var copied = false
+    private var redirect: String { useCustomRedirect ? customRedirect : EtsyLogin.centralCallback }
     @State private var callback = ""
     @State private var setup = false
     @State private var disconnect = false
@@ -101,11 +104,15 @@ struct EtsySettings: View {
                     Button("Abbrechen") { store.etsyCandidate = nil; store.etsyMessage = "" }
                 }
             } else if store.etsyLogin != nil {
-                Text("Bei Etsy freigeben. Falls der Browser nicht zurückwechselt, die vollständige Rückleitungsadresse aus der Adressleiste hier einfügen.")
+                Text(store.etsyLogin?.redirect == EtsyLogin.centralCallback
+                     ? "Bei Etsy freigeben. Falls der Browser nicht zurückwechselt, auf der Rückleitungsseite „Link kopieren“ wählen und den Link hier einfügen."
+                     : "Bei Etsy freigeben. Falls der Browser nicht zurückwechselt, die vollständige Rückleitungsadresse hier einfügen.")
                 SecureField("Rückleitung mit Code", text: $callback)
                 HStack {
                     Button("Anmeldung abschließen") {
-                        if let url = URL(string: callback) { store.finishEtsyLogin(url) }
+                        if let url = URL(string: callback.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                            store.finishEtsyLogin(url)
+                        } else { store.etsyMessage = EtsyFailure.callback.localizedDescription }
                         callback = ""
                     }.disabled(callback.isEmpty)
                     Button("Abbrechen") { store.etsyLogin = nil; callback = ""; store.etsyMessage = "" }
@@ -113,11 +120,26 @@ struct EtsySettings: View {
             } else {
                 DisclosureGroup("API-Zugang einrichten", isExpanded: $setup) {
                     Link("Eigene Etsy-App verwalten", destination: URL(string: "https://www.etsy.com/developers/your-apps")!)
-                    Link("Anleitung und Rückleitungsseite", destination: URL(string: "https://github.com/ni920/LabelHelper/tree/main/docs/etsy")!)
-                    Text("Verwende eine eigene bei Etsy registrierte HTTPS-Rückleitung. Die App speichert die Zugangsdaten im Schlüsselbund dieser Firma.")
+                    Text("Diese Callback-URL einmal in deiner Etsy-App registrieren. Sie gilt für alle Firmen mit demselben Keystring.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    HStack {
+                        if useCustomRedirect {
+                            TextField("HTTPS-Rückleitung", text: $customRedirect)
+                        } else {
+                            Text(EtsyLogin.centralCallback).textSelection(.enabled).font(.callout.monospaced())
+                        }
+                        Spacer()
+                        Button(copied ? "Kopiert" : "URL kopieren", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                            NSPasteboard.general.clearContents()
+                            copied = NSPasteboard.general.setString(redirect, forType: .string)
+                        }.disabled(redirect.isEmpty)
+                    }.onChange(of: redirect) { copied = false }
+                    DisclosureGroup("Erweitert") {
+                        Toggle("Eigene HTTPS-Rückleitung verwenden", isOn: $useCustomRedirect)
+                        Link("Einrichtungsanleitung", destination: URL(string: "https://github.com/ni920/LabelHelper/tree/main/docs/etsy")!)
+                    }
                     TextField("Keystring", text: $key)
                     SecureField("Shared Secret", text: $secret)
-                    TextField("HTTPS-Rückleitung", text: $redirect)
                     Button("Bei Etsy anmelden …") {
                         do {
                             let login = try EtsyLogin(key: key, secret: secret, redirect: redirect)

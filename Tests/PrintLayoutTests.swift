@@ -115,13 +115,18 @@ struct PrintLayoutTests {
 
     @MainActor
     private static func checkEtsyAPI() async throws {
-        let login = try EtsyLogin(key: "client", secret: "private", redirect: "https://example.org/callback")
+        let login = try EtsyLogin(key: "client", secret: "private")
+        let callback = "https://nico-saia.com/labelhelper/etsy/callback"
+        let query = URLComponents(url: login.authorizationURL, resolvingAgainstBaseURL: false)?.queryItems
+        try require(query?.first { $0.name == "redirect_uri" }?.value == callback, "Incorrect central Etsy callback")
+        let custom = try EtsyLogin(key: "client", secret: "private", redirect: "https://example.org/callback")
+        try require(custom.redirect == "https://example.org/callback", "Lost self-hosted callback")
         let url = login.authorizationURL.absoluteString
         try require(url.contains("scope=transactions_r") && url.contains("code_challenge_method=S256")
                     && !url.contains(login.verifier) && !url.contains(login.secret), "Incorrect OAuth scope or leaked secret")
         let code = try login.code(URL(string: "munbyn-labeler://etsy-auth?state=\(login.state)&code=A%2BB")!)
         try require(code == "A+B", "Invalid callback decoding")
-        for bad in ["https://example.org/callback?state=wrong&code=A",
+        for bad in [callback + "?state=wrong&code=A",
                     "https://example.net/callback?state=\(login.state)&code=A",
                     "munbyn-labeler://etsy-auth?state=\(login.state)&code=A&code=B"] {
             do {
@@ -136,7 +141,7 @@ struct PrintLayoutTests {
                 let form = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
                 let refresh = form.contains("grant_type=refresh_token")
                 try require(refresh ? form.contains("refresh_token=rotate") :
-                                form.contains("code_verifier=" + login.verifier) && form.contains("code=A%2BB"), "Invalid OAuth body")
+                                form.contains("code_verifier=" + login.verifier) && form.contains("code=A%2BB") && form.contains("redirect_uri=" + callback), "Invalid OAuth body")
                 let token = refresh ? "new" : "old"
                 return (Data(#"{"access_token":"123.\#(token)","refresh_token":"rotate","expires_in":3600}"#.utf8), 200)
             case "/v3/application/users/123/shops":

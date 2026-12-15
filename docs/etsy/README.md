@@ -5,15 +5,22 @@ Der experimentelle Direktimport nutzt die [Etsy Open API](https://developers.ets
 ## Einmal für die Etsy-App
 
 1. Öffne [Deine Etsy-Apps](https://www.etsy.com/developers/your-apps) und wähle deine App aus oder registriere sie.
-2. Lege [callback.html](callback.html) auf deinem eigenen HTTPS-Webserver ab. Verwende eine statische Seite ohne Analysecode und ohne fremde Skripte. Deaktiviere das Protokollieren der URL-Parameter für diese Seite. Die Datei enthält keine Schlüssel.
-3. Registriere bei Etsy die exakte öffentliche URL der Seite, etwa `https://shop.example.org/etsy/callback.html`. Die Beispieladresse ist ein Platzhalter. Verwende eine URL ohne zusätzliche Parameter, Weiterleitungen oder Fragment. Die Vorschau der HTML-Datei auf GitHub eignet sich dafür nicht.
+2. Registriere folgende Callback-URL bei Etsy genau wie angegeben, ohne Schrägstrich am Ende. Du kannst sie in Label Helper über **URL kopieren** übernehmen.
+
+   `https://nico-saia.com/labelhelper/etsy/callback`
+
+3. Speichere die Einstellung bei Etsy. Für alle Firmen mit demselben Keystring genügt ein Eintrag. Bereits verbundene Shops bleiben verbunden.
+
+Die zentrale Seite erhält beim Aufruf kurzzeitig den OAuth-Code und die zufällige Sitzungskennung. Sie entfernt die Parameter aus der Adressleiste und öffnet Label Helper. Die App prüft die Sitzung und tauscht den Code mit PKCE direkt bei Etsy ein. Shared Secret und Tokens gehen nicht an die Rückleitungsseite. Der Webserver protokolliert diesen Pfad nicht im nginx-Zugriffsprotokoll. Vorgeschaltete Netzbetreiber können Verbindungsdaten verarbeiten.
+
+Wer eine eigene Rückleitung betreibt, kann sie unter **Erweitert** eintragen. Dazu muss exakt diese eigene Adresse bei Etsy registriert sein. Eine [Beispielseite](callback.html) liegt im Repository.
 
 ## Für jede Firma
 
 1. Wähle die Firma in der Seitenleiste. Öffne **Einstellungen → Firmen → Etsy Open API → API-Zugang einrichten**.
-2. Trage Keystring, Shared Secret und die registrierte HTTPS-Adresse direkt in der App ein. Teile weder Schlüssel noch Rückleitungslinks.
+2. Trage Keystring und Shared Secret direkt in der App ein. Teile weder Schlüssel noch Rückleitungslinks.
 3. Klicke **Bei Etsy anmelden**. Kontrolliere das angemeldete Verkäuferkonto im Browser und erlaube den Lesezugriff auf Bestellungen.
-4. Öffne Label Helper über die Rückleitungsseite. Falls der Browser den Wechsel blockiert, kopiere die vollständige Rückleitungsadresse aus der Adressleiste in das dafür vorgesehene Feld der App. Die Anmeldung gilt zehn Minuten. Bleibe bis zur Bestätigung in derselben Firma.
+4. Öffne Label Helper über die Rückleitungsseite. Falls der Browser den Wechsel blockiert, wähle **Label Helper öffnen** oder **Link kopieren** und füge den Link in **Rückleitung mit Code** ein. Die Anmeldung gilt zehn Minuten. Bleibe bis zur Bestätigung in derselben Firma.
 5. Kontrolliere den von Etsy gelieferten Shop und den Firmennamen. **Zuordnung bestätigen** speichert den Zugang im macOS-Schlüsselbund und startet den ersten Abruf. Bei falschem Shop brich ab, wechsle im Browser das Etsy-Konto und starte die Anmeldung erneut.
 6. Aktiviere bei Bedarf **Beim Öffnen von Versand neue Bestellungen abrufen**. Für eine zweite Firma wiederhole die Schritte mit dem zweiten Etsy-Konto.
 
