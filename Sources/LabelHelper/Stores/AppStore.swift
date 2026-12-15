@@ -38,13 +38,26 @@ final class AppStore: ObservableObject {
         case browserBatch([BrowserOrderPayload])
     }
 
+    enum SettingsSection { case general, printer, updates, setup }
+    @Published var selection: SidebarSelection = .printer {
+        didSet { if selection == .products { refreshProductOrder() } }
+    }
+    @Published var settingsSection: SettingsSection = .general
+
+    func openSettings(_ section: SettingsSection = .general) {
+        settingsSection = section
+        selection = .settings
+    }
+
     @Published var showPrinterConnection = false
     @Published private(set) var homeRequestSequence = 0
     @Published private(set) var draftHomeSequence = 0
     @Published private(set) var historyRequestSequence = 0
     @Published private(set) var shippingImportSequence = 0
-    @Published private(set) var productLabelReviewSequence = 0
-    @Published private var selectedProductLabelOrder: ProductLabelOrder?
+    @Published var selectedBatchID: UUID? {
+        didSet { if selection == .products { refreshProductOrder() } }
+    }
+    @Published private(set) var productLabelOrder: ProductLabelOrder?
 
     struct ProductBatchStatus: Codable {
         enum Phase: String, Codable { case running, complete, needsCheck }
@@ -60,18 +73,18 @@ final class AppStore: ObservableObject {
     }
 
 
-    var productLabelOrder: ProductLabelOrder? {
-        if let selectedProductLabelOrder { return selectedProductLabelOrder }
-        guard let orderID = activeBrowserOrder?.orderID ?? activeCSVOrderID else { return nil }
-        // Browser data is not replaced by an edited packing note. It remains scoped to this order.
-        return ProductLabelOrder(orderID: orderID, packingNote: activeBrowserOrder?.packingNote ?? packingNote)
-    }
+    var draftOrderID: String? { activeBrowserOrder?.orderID ?? activeCSVOrderID }
 
-    func reviewProductLabels(orderID: String, packingNote: String) {
-        guard !shippingBusy else { return }
-        selectedProductLabelOrder = ProductLabelOrder(orderID: orderID, packingNote: packingNote)
-        productLabelReviewSequence &+= 1
-        showEtsyImportReview = false
+    private func refreshProductOrder() {
+        if let selectedBatchID {
+            productLabelOrder = orderBatch.orders.first { $0.id == selectedBatchID }.map {
+                ProductLabelOrder(orderID: $0.orderID, packingNote: $0.packingNote)
+            }
+        } else if let id = draftOrderID {
+            productLabelOrder = ProductLabelOrder(orderID: id, packingNote: activeBrowserOrder?.packingNote ?? packingNote)
+        } else {
+            productLabelOrder = nil
+        }
     }
 
     @Published private(set) var labelImportSequence = 0
@@ -911,7 +924,8 @@ final class AppStore: ObservableObject {
     }
 
     func resetShippingDraft() {
-        selectedProductLabelOrder = nil
+        selectedBatchID = nil
+        productLabelOrder = nil
         packingNote = ""
         activeBrowserOrder = nil
         activeCSVOrderID = nil

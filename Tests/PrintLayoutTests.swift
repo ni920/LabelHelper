@@ -231,12 +231,41 @@ struct PrintLayoutTests {
         try require(lines.dropFirst(2).allSatisfy { $0.product == nil }, "Unknown, conflicting or special variants were guessed")
         try require(lines.last?.quantity == nil, "Unknown quantity was guessed")
 
+        let catalog = ProductLabelOrder(orderID: "44445", packingNote: """
+        2 × Highland Cow Bruno 3D Tierfigur in Strickoptik
+        3x Katze Nala 3D Tierfigur
+        1 x Westie Wuschi 3D gedruckte Sammelfigur
+        2 × Caplo Schlüsselanhänger · Dekofigur
+        """)
+        try require(catalog.lines.map { $0.product?.code } == ["WB-BRU-FIG", "WB-NALA-FIG", "WB-WUSCHI-FIG", nil],
+                    "Catalog recognition or conflict detection failed")
+        try require(catalog.lines.map(\.quantity) == [2, 3, 1, 2], "Incorrect quantity prefix")
+        let long = ProductLabelOrder(orderID: "44446", packingNote: String(repeating: "1 × Bruno Figur\n", count: 101))
+        try require(long.lines.count == 101, "Oversized order was silently truncated")
+
+        let suite = "LabelHelperTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let rules = ProductLabelRules(defaults: defaults)
+        let special = ProductLabelOrder(orderID: "50111", packingNote: "2 × Beispiel · Braun")
+        let later = ProductLabelOrder(orderID: "50222", packingNote: "5 × Beispiel · Braun\n1 × Beispiel · Blau\nBeispiel · Braun")
+        rules.save(.init(name: "Beispiel", kind: .figure, code: "B-1"), for: special.lines[0])
+        let saved = ProductLabelRules(defaults: defaults).corrections(for: later)
+        try require(saved.count == 1 && saved[0]?.quantity == 5 && saved[0]?.code == "B-1",
+                    "Rule leaked to other variants or used an old quantity")
+        rules.save(nil, for: special.lines[0])
+        try require(rules.corrections(for: later).isEmpty, "Forgotten rule was still applied")
+
         let csv = """
         Order ID,Full Name,Street 1,Ship City,Ship Zipcode,Item Name,Quantity,Variations
         22222,Test,Weg 1,Stadt,12345,Milo Otter,3,Dekofigur
         33333,Test,Weg 1,Stadt,12345,Caplo Capybara,1,Schlüsselanhänger
         """
         let orders = try EtsyOrderCSVParser.parse(text: csv)
+        let incomplete = try EtsyOrderCSVParser.parse(text: csv + "\n22222,Test,Weg 1,Stadt,12345,Bruno Figur,,")
+        let partial = ProductLabelOrder(orderID: incomplete[0].id, packingNote: incomplete[0].packingNote ?? "")
+        try require(partial.lines.count == 2 && partial.lines[1].quantity == nil,
+                    "CSV with missing quantity silently dropped a position")
         let first = ProductLabelOrder(orderID: orders[0].id, packingNote: orders[0].packingNote ?? "")
         let second = ProductLabelOrder(orderID: orders[1].id, packingNote: orders[1].packingNote ?? "")
         try require(first.lines.map { $0.product?.code } == ["WB-MILO-FIG"], "CSV figure not filled")
@@ -245,6 +274,14 @@ struct PrintLayoutTests {
     }
 
     private static func runTests() throws {
+        let bitmap = LabelRaster(width: 9, height: 2, bytesPerRow: 2, bitmap: Data([0x81, 0x80, 0x40, 0]))
+        let preview = LabelPreviewRenderer.image(from: bitmap)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        guard let preview, let data = preview.dataProvider?.data else { throw TestFailure.assertion("No raster preview") }
+        let bytes = data as Data
+        try require(preview.width == 9 && [0, 7, 8, preview.bytesPerRow + 1].allSatisfy { bytes[$0] == 0 } &&
+                    bytes[1] == 255 && bytes[preview.bytesPerRow] == 255, "Bit order or row padding changed")
+        try require(LabelPreviewRenderer.image(from: .init(width: 9, height: 1, bytesPerRow: 1, bitmap: Data([0]))) == nil,
+                    "Short row was accepted")
         try checkProductLabelAutofill()
         try checkProductLabels()
         let sender = SenderAddress(name: "Test Shop", street: "Musterweg 1", postalCode: "12345", city: "Teststadt", country: "Deutschland")

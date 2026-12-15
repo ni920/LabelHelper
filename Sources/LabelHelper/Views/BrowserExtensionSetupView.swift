@@ -3,7 +3,7 @@ import LabelCore
 import SwiftUI
 
 struct BrowserExtensionSetupView: View {
-    @Environment(\.dismissWindow) private var dismissWindow
+    let close: () -> Void
     private enum SetupMode { case install, update }
     @State private var mode = SetupMode.install
     @State private var updatePrepared = false
@@ -79,7 +79,7 @@ struct BrowserExtensionSetupView: View {
             }.disabled(isPreparing)
         }
         .padding(24)
-        .frame(minWidth: 600, idealWidth: 640, maxWidth: 760, minHeight: 620, idealHeight: 650)
+        .frame(maxWidth: 760, maxHeight: .infinity)
         .onAppear { journey.restart() }
     }
 
@@ -188,7 +188,6 @@ struct BrowserExtensionSetupView: View {
         }.accessibilityElement(children: .combine)
     }
 
-    private func close() { dismissWindow(id: "browser-extension-setup") }
     private func next() {
         errorMessage = nil; copyStatus = nil
         if journey.step == .files { Task { await prepareFiles() } }

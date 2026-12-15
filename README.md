@@ -68,7 +68,7 @@ Apple beschreibt den Vorgang unter
 
 ### Updates und Deinstallation
 
-Unter **Updates & Erweiterungen** siehst du die installierten Versionen, die letzte erfolgreiche Suche und das Prüfprotokoll. Standardmäßig sucht Label Helper beim Start und anschließend alle vier Stunden nach neuen Versionen. Sparkle lädt sie im Hintergrund und installiert sie beim Beenden mit ⌘Q. Das Schließen des Fensters lässt die App weiterlaufen. Während eines laufenden Drucks ist das Beenden gesperrt. **Label Helper → Nach Updates suchen …** startet eine manuelle Prüfung.
+Unter **Einstellungen → Updates & Erweiterungen** siehst du die installierten Versionen, die letzte erfolgreiche Suche und das Prüfprotokoll. Standardmäßig sucht Label Helper beim Start und anschließend alle vier Stunden nach neuen Versionen. Sparkle lädt sie im Hintergrund und installiert sie beim Beenden mit ⌘Q. Das Schließen des Fensters lässt die App weiterlaufen. Während eines laufenden Drucks ist das Beenden gesperrt. **Label Helper → Nach Updates suchen …** startet eine manuelle Prüfung.
 Falls ein manuelles Update nötig ist, die neue App einfach über die vorhandene
 Version im Programme-Ordner kopieren. Einstellungen, Briefmarkenbestand und
 Druckhistorie bleiben erhalten.
@@ -119,26 +119,17 @@ gespeichertes Format, auch wenn die Voreinstellung später geändert wird.
 
 ### Produktetiketten
 
-Unter **Produktetiketten** erstellst du ein separates Etikett für Dekofiguren
-oder Schlüsselanhänger. Gib Produktname, Typcode und Hersteller ein. **Vorschlagen**
-erstellt aus Name und Variante einen bearbeitbaren Typcode; prüfe ihn gegen
-deine Produktliste (zum Beispiel `WB-BRU-FIG` und `WB-BRU-KEY`).
-Postanschrift und E-Mail können zusätzlich mitgedruckt werden; Kontaktdaten
-werden nur lokal als Voreinstellungen gespeichert. Das Produktetikett hat eine
-eigene Rastervorschau und verändert keine Versandaufträge oder Briefmarken.
+1. Sende die Bestellung aus Etsy mit **An Label Helper senden** oder importiere eine Etsy-CSV mit Adresse, Artikelname, Menge und Varianten.
+2. Wähle im **Versand** die gewünschte Bestellung aus. **Produktetiketten** übernimmt diese Auswahl direkt. Du kannst oben die Bestellung wechseln.
+3. Bei bekannten Artikeln stehen Produktname, Variante, Typcode und Menge bereits fest. Die App zeigt zuerst die nächste unklare Position. **Übernehmen** gilt für diese Bestellung. **Übernehmen & merken** speichert auf diesem Mac Name, Variante und Typcode für denselben Artikeltitel mit denselben Optionen. **Vergessen** entfernt die Zuordnung. Die Menge kommt aus der aktuellen Bestellung.
+4. Trage den Hersteller einmal ein. Format und optionale Kontaktdaten bleiben lokal gespeichert. Prüfe die **Druckliste** und den Typcode (etwa `WB-BRU-FIG` oder `WB-BRU-KEY`) vor dem Druck.
 
-Nach der Übernahme einer Etsy-Bestellung liest der Bereich die Artikel aus
-ihrem Packhinweis (Browser-Erweiterung oder CSV, sofern Artikeldaten enthalten
-sind). Bei bekannten Wobbls werden Name, Variante und Typcode vorausgefüllt.
-Herstellerprofil und Format bleiben gespeichert. **Go** rendert zunächst alle
-Positionen und sendet dann die bestellte Anzahl Etiketten einzeln an den
-verbundenen Bluetooth-Drucker. Bei unklaren Positionen wird vorab geprüft und
-korrigiert. Der Ein-Klick-Druck braucht eine Etsy-Bestellnummer und ist auf
-100 Etiketten begrenzt. Ein Fehler stoppt den Auftrag; bestätigte Ausgaben
-werden pro Bestellung lokal protokolliert. Ein erneuter Druck muss bewusst
-freigegeben werden. Im Sammeldruck öffnet **Produktetiketten vorbereiten …** die Produktdaten
-der jeweiligen Bestellung. Porto und Versandetiketten bleiben separat.
-
+Fehlen Artikeldaten, öffne die Bestelldetails in Etsy und übernimm sie erneut.
+Eine reine Adressdatei liefert keine Produkte. Unklare Mengen musst du bestätigen.
+Der Sammeldruck benötigt eine Etsy-Bestellnummer und einen kompatiblen Bluetooth-Drucker.
+Er prüft vorab alle Positionen und ist auf 100 Etiketten pro Bestellung begrenzt.
+Bei Fehlern stoppt er und protokolliert die bestätigten Ausgaben. Ein erneuter
+Druck erfordert eine Freigabe. Porto und Versandetiketten bleiben separat.
 
 ### Etiketten und Endlosrollen
 
@@ -201,7 +192,7 @@ senden**. Die Erweiterung übergibt Bestellnummer, Empfängeradresse und verfüg
 1. **Label Helper.app** aus `LabelHelper-universal.zip` nach **Programme** ziehen
    und öffnen. Nutze das [aktuelle Release](https://github.com/ni920/LabelHelper/releases/latest).
 2. **Hilfe → Browser-Erweiterung einrichten …** wählen. Derselbe Einstieg steht
-   unter **Importieren** und **Einstellungen → Allgemein** zur Verfügung.
+   unter **Einstellungen → Updates & Erweiterungen → Browser einrichten …** zur Verfügung.
 3. **Chrome** oder **Safari** wählen. Die Hilfe führt durch fünf einzelne Schritte:
    Dateien vorbereiten, Browser vorbereiten, Erweiterung hinzufügen, Etsy-Zugriff
    erlauben und eine Bestellung übernehmen.
@@ -237,7 +228,7 @@ Safari-Neustart erneut die Entwicklerfreigabe.
 
 Die [Schritt-für-Schritt-Anleitung](BrowserExtension/README.md) beschreibt Chrome,
 Safari, die manuelle ZIP-Installation, Updates und typische Fehler getrennt.
-Seit 0.12.0 aktualisiert die App den eingerichteten Erweiterungsordner beim Start. In Chrome ist beim Wechsel von einer Version vor 0.8.0 einmal **Neu laden** unter `chrome://extensions/` nötig. Danach prüft die Erweiterung beim Öffnen und Aktivieren einer Etsy-Bestellseite, ob eine neuere lokale Version vorliegt. Eine geöffnete Seite aktualisierst du nach dem Wechsel selbst mit ⌘R. In Safari musst du die temporäre Erweiterung erneut hinzufügen. Die Anzeige unter **Updates & Erweiterungen** bezieht sich auf die letzte erfolgreiche Übergabe aus dem jeweiligen Browser.
+Seit 0.12.0 aktualisiert die App den eingerichteten Erweiterungsordner beim Start. In Chrome ist beim Wechsel von einer Version vor 0.8.0 einmal **Neu laden** unter `chrome://extensions/` nötig. Danach prüft die Erweiterung beim Öffnen und Aktivieren einer Etsy-Bestellseite, ob eine neuere lokale Version vorliegt. Eine geöffnete Seite aktualisierst du nach dem Wechsel selbst mit ⌘R. In Safari musst du die temporäre Erweiterung erneut hinzufügen. Die Anzeige unter **Einstellungen → Updates & Erweiterungen** bezieht sich auf die letzte erfolgreiche Übergabe aus dem jeweiligen Browser.
 
 ## Fehlerbehebung## Fehlerbehebung
 

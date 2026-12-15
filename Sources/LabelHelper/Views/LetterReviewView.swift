@@ -51,6 +51,7 @@ struct LetterReviewView: View {
             guard savedJob == nil, appStore.draftLetterFlowID == nil,
                   settings.recipient.isComplete, settings.sender.isComplete,
                   !settings.needsStamp || settings.stamp != nil else { return }
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
             do { plan = try LetterPrintPlan.make(for: settings) }
             catch { renderError = error.localizedDescription }
         }
@@ -72,6 +73,7 @@ struct LetterReviewView: View {
                             .textSelection(.enabled)
                         if let orderID = appStore.activeBrowserOrder?.orderID ?? appStore.activeCSVOrderID {
                             Text("Etsy #\(orderID)").font(.callout).foregroundStyle(.secondary)
+                            Button("Produktetiketten öffnen") { appStore.selection = .products }
                         }
                         Button("Bearbeiten …") { editingRecipient = true }
                     }
@@ -111,7 +113,7 @@ struct LetterReviewView: View {
                 .padding(.top, 8)
             }
             if !settings.sender.isComplete {
-                SettingsLink { Label("Absender einrichten …", systemImage: "gearshape") }
+                Button { appStore.openSettings() } label: { Label("Absender einrichten …", systemImage: "gearshape") }
             }
         }
         .disabled(appStore.shippingBusy)
@@ -151,7 +153,7 @@ struct LetterReviewView: View {
                 LabelPaperCanvas(image: nil, placeholder: previewPlaceholder).frame(height: 260)
             }
 
-            if renderError != nil { SettingsLink { Text("Etikettenformat prüfen …") } }
+            if renderError != nil { Button { appStore.openSettings(.printer) } label: { Text("Etikettenformat prüfen …") } }
             if settings.needsStamp {
                 PostageMaterialRequirement(appStore: appStore, bluetooth: bluetooth)
             }

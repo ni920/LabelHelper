@@ -3,7 +3,6 @@ import SwiftUI
 struct UpdatesView: View {
     @EnvironmentObject private var center: UpdateCenter
     @EnvironmentObject private var store: AppStore
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -43,13 +42,12 @@ struct UpdatesView: View {
                 Text("Label Helper aktualisiert den eingerichteten Ordner beim Start. In Chrome ältere Versionen einmal unter chrome://extensions neu laden. Ab 0.8.0 prüft die Erweiterung beim Öffnen oder Aktivieren der Etsy-Bestellseite auf neue Dateien. Nach einem Wechsel Etsy neu laden. In Safari die temporäre Erweiterung erneut hinzufügen. Die nächste Etsy-Übernahme meldet die geladene Version.")
                     .foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("Browser einrichten …") { openWindow(id: "browser-extension-setup") }
+                    Button("Browser einrichten …") { store.openSettings(.setup) }
                     Button("Dateien prüfen", action: center.syncFiles)
                 }
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("Updates & Erweiterungen")
         .onAppear { center.syncFiles() }
         .onChange(of: phase) { _, value in if value == .active { center.syncFiles() } }
     }

@@ -6,25 +6,31 @@ struct SettingsView: View {
     @EnvironmentObject private var appStore: AppStore
 
     var body: some View {
-        TabView {
-            GeneralSettingsView(appStore: appStore)
-                .tabItem {
-                    Label("Allgemein", systemImage: "slider.horizontal.3")
-                }
-
-            PrinterSettingsView(appStore: appStore)
-                .tabItem {
-                    Label("Drucker", systemImage: "printer")
-                }
+        VStack(spacing: 0) {
+            Picker("Einstellungen", selection: Binding(
+                get: { appStore.settingsSection == .setup ? .updates : appStore.settingsSection },
+                set: { appStore.settingsSection = $0 }
+            )) {
+                Text("Allgemein").tag(AppStore.SettingsSection.general)
+                Text("Drucker").tag(AppStore.SettingsSection.printer)
+                Text("Updates & Erweiterungen").tag(AppStore.SettingsSection.updates)
+            }
+            .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 540).padding()
+            Divider()
+            switch appStore.settingsSection {
+            case .general: GeneralSettingsView(appStore: appStore)
+            case .printer: PrinterSettingsView(appStore: appStore)
+            case .updates: UpdatesView()
+            case .setup: BrowserExtensionSetupView { appStore.settingsSection = .updates }
+            }
         }
-        .frame(width: 620, height: 600)
-        .scenePadding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle("Einstellungen")
     }
 }
 
 private struct GeneralSettingsView: View {
     @ObservedObject var appStore: AppStore
-    @Environment(\.openWindow) private var openWindow
     @AppStorage("automaticBackup") private var automaticBackup = false
     @State private var restoreURL: URL?
     @State private var dataStatus: String?
@@ -32,12 +38,6 @@ private struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Etsy-Browser-Erweiterung") {
-                Text("Eine geöffnete Etsy-Bestellung aus Chrome oder Safari übernehmen.")
-                    .font(.callout)
-                Button("Browser-Erweiterung einrichten …") { openWindow(id: "browser-extension-setup") }
-            }
-
             Section("Absender für Briefetiketten") {
                 TextField("Name oder Firma", text: $appStore.senderName)
                 TextField("Straße und Hausnummer", text: $appStore.senderStreet)

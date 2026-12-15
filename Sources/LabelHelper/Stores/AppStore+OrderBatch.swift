@@ -2,15 +2,21 @@ import Foundation
 import LabelCore
 
 extension AppStore {
+    private func collect(_ entries: [BatchOrder]) -> Bool {
+        guard let first = entries.first, orderBatch.add(entries) else { return false }
+        selectedBatchID = orderBatch.orders.first { $0.matches(first) }?.id
+        return true
+    }
+
     func collectBrowserBatch(_ orders: [BrowserOrderPayload]) {
         let entries = orders.map { BatchOrder(orderID: $0.orderID, recipient: $0.recipient, packingNote: $0.packingNote ?? "") }
-        _ = orderBatch.add(entries)
+        guard collect(entries) else { return }
         showShippingHome()
     }
 
     func collectBrowserOrder() {
         guard !shippingBusy, let order = incomingBrowserOrder,
-              orderBatch.add([BatchOrder(orderID: order.orderID, recipient: order.recipient, packingNote: order.packingNote ?? "")]) else { return }
+              collect([BatchOrder(orderID: order.orderID, recipient: order.recipient, packingNote: order.packingNote ?? "")]) else { return }
         dismissIncomingBrowserOrder()
         lastMessage = orderBatch.message
         showShippingHome()
@@ -18,7 +24,7 @@ extension AppStore {
 
     func collectCSVOrders(_ orders: [EtsyOrder]) {
         guard !shippingBusy, !orders.isEmpty,
-              orderBatch.add(orders.map { BatchOrder(orderID: $0.id, recipient: $0.recipientAddress, packingNote: $0.packingNote ?? "") }) else { return }
+              collect(orders.map { BatchOrder(orderID: $0.id, recipient: $0.recipientAddress, packingNote: $0.packingNote ?? "") }) else { return }
         showEtsyImportReview = false
         lastMessage = orderBatch.message
         showShippingHome()
@@ -34,15 +40,13 @@ extension AppStore {
         return Set((letters + labels).filter { !$0.isEmpty && $0 != "Unbekannt" && !$0.hasPrefix("Zeile-") })
     }
 
-    var selectedBatchOrders: [BatchOrder] {
-        let printed = printedOrderIDs
+    func selectedBatchOrders(excluding printed: Set<String>) -> [BatchOrder] {
         return orderBatch.orders.filter {
             !$0.submitted && $0.excluded != true && $0.recipient.isComplete && !printed.contains($0.orderID)
         }
     }
 
-    func batchPrintIssue(withPostage: Bool, amount: String) -> String? {
-        let pending = selectedBatchOrders
+    func batchPrintIssue(withPostage: Bool, amount: String, pending: [BatchOrder]) -> String? {
         guard !pending.isEmpty else { return "Keine druckbaren Bestellungen ausgewählt." }
         if let error = orderBatch.storageError ?? labelHistory.storageError ?? letterFlows.storageError { return error }
         if !senderAddress.isComplete { return "Bitte zuerst den Absender in den Einstellungen ergänzen." }
@@ -59,9 +63,9 @@ extension AppStore {
     }
 
     func startOrderBatch(withPostage: Bool, amount: String) {
-        guard !shippingBusy, batchPrintIssue(withPostage: withPostage, amount: amount) == nil else { return }
+        let pending = selectedBatchOrders(excluding: printedOrderIDs)
+        guard !shippingBusy, batchPrintIssue(withPostage: withPostage, amount: amount, pending: pending) == nil else { return }
         let stock = labelStockMode
-        let pending = selectedBatchOrders
         let stamps = withPostage ? availableBatchStamps(amount: amount) : []
         var settings: [UUID: LetterReviewSettings] = [:]
         for (index, order) in pending.enumerated() {

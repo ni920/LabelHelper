@@ -121,7 +121,7 @@ struct PostageBundleView: View {
                         Text(selected.isEmpty ? "Marken für den nächsten Druck auswählen" : "\(selected.count) Marken auf \(layout.sheets.count) Etikett\(layout.sheets.count == 1 ? "" : "en")")
                             .font(.headline)
                         if !selected.isEmpty && layout.capacity == 0 {
-                            SettingsLink { Text("Briefmarkenformat prüfen …") }
+                            Button { appStore.openSettings(.printer) } label: { Text("Briefmarkenformat prüfen …") }
                         }
                     }
                     Spacer()

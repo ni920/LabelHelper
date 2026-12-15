@@ -148,8 +148,10 @@ struct LabelDesignerView: View {
             }
             .formStyle(.grouped)
         }
-        .onAppear(perform: render)
-        .onChange(of: input) { _, _ in render() }
+        .task(id: input) {
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            render()
+        }
         .onChange(of: appStore.addressLabelDesign) { _, _ in previewKind = .address }
         .onChange(of: appStore.postageStampPlacement) { _, _ in previewKind = .stamp }
     }

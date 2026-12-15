@@ -7,30 +7,20 @@ struct OrderBatchView: View {
     @ObservedObject var postage: PostageStampStore
     @ObservedObject var bluetooth: BluetoothPrinterService
     let openHistory: () -> Void
-    @Environment(\.openWindow) private var openWindow
-    @State private var selection: UUID?
     @State private var search = ""
     @SceneStorage("batchWithPostage") private var withPostage = true
     @SceneStorage("batchPostageAmount") private var chosenAmount = ""
 
-    private var amounts: [String] {
-        Set(postage.entries.filter { $0.status == .available }.map { $0.stamp.amount }).sorted {
-            $0.localizedStandardCompare($1) == .orderedAscending
-        }
-    }
-    private var amount: String {
-        if amounts.contains(chosenAmount) { return chosenAmount }
-        return postage.entries.first { $0.id == appStore.selectedLetterPostageID && $0.status == .available }?.stamp.amount ?? amounts.first ?? ""
-    }
-    private var pending: [BatchOrder] { appStore.selectedBatchOrders }
-    private var count: Int { pending.count }
-    private var issue: String? { appStore.batchPrintIssue(withPostage: withPostage, amount: amount) }
-    private var visible: [BatchOrder] {
-        batch.orders.filter { search.isEmpty || $0.recipient.singleLine.localizedStandardContains(search)
-            || $0.orderID.localizedStandardContains(search) }
-    }
-
     var body: some View {
+        let printed = appStore.printedOrderIDs
+        let pending = appStore.selectedBatchOrders(excluding: printed)
+        let visible = search.isEmpty ? batch.orders : batch.orders.filter {
+            $0.recipient.singleLine.localizedStandardContains(search) || $0.orderID.localizedStandardContains(search)
+        }
+        let stamps = Dictionary(grouping: postage.entries.lazy.filter { $0.status == .available }.map(\.stamp), by: \.amount)
+        let amounts = stamps.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let preferred = postage.entries.first { $0.id == appStore.selectedLetterPostageID && $0.status == .available }
+        let amount = stamps[chosenAmount] != nil ? chosenAmount : preferred?.stamp.amount ?? amounts.first ?? ""
         VStack(spacing: 0) {
             if batch.orders.isEmpty {
                 ContentUnavailableView {
@@ -38,28 +28,27 @@ struct OrderBatchView: View {
                 } description: {
                     Text("Markiere Bestellungen bei Etsy und sende sie an Label Helper. Du kannst auch eine CSV öffnen oder einen einzelnen Brief vorbereiten.")
                 } actions: {
-                    Button("Etsy verbinden …") { openWindow(id: "browser-extension-setup") }
+                    Button("Etsy verbinden …") { appStore.openSettings(.setup) }
                 }
             } else {
                 HSplitView {
-                    orderList.frame(minWidth: 240, idealWidth: 310, maxWidth: 420)
-                    if let entry = visible.first(where: { $0.id == selection }) {
-                        detail(entry).id(entry.id).frame(minWidth: 320)
+                    orderList(visible, printed: printed).frame(minWidth: 240, idealWidth: 310, maxWidth: 420)
+                    if let entry = visible.first(where: { $0.id == appStore.selectedBatchID }) {
+                        detail(entry, pending: pending, stamps: stamps[amount] ?? [], printed: printed).id(entry.id).frame(minWidth: 320)
                     } else {
                         ContentUnavailableView.search(text: search).frame(minWidth: 320)
                     }
                 }
                 .onChange(of: visible.map(\.id), initial: true) { _, ids in
-                    if selection.map(ids.contains) != true { selection = ids.first }
+                    if appStore.selectedBatchID.map(ids.contains) != true { appStore.selectedBatchID = ids.first }
                 }
             }
             Divider()
-            footer
+            footer(pending: pending, visible: visible, amounts: amounts, amount: amount, stamps: stamps)
         }
     }
 
-    private var orderList: some View {
-        let printed = appStore.printedOrderIDs
+    private func orderList(_ visible: [BatchOrder], printed: Set<String>) -> some View {
         let selectable = visible.filter { !$0.submitted && !printed.contains($0.orderID) && $0.recipient.isComplete }
         let all = selectable.allSatisfy { $0.excluded != true }
         return VStack(spacing: 6) {
@@ -72,7 +61,7 @@ struct OrderBatchView: View {
                     batch.select(Set(selectable.map(\.id)), included: !all)
                 }.buttonStyle(.link).disabled(selectable.isEmpty || batch.running)
             }.font(.callout).padding(.horizontal, 14)
-            List(visible, selection: $selection) { entry in
+            List(visible, selection: $appStore.selectedBatchID) { entry in
                 let duplicate = printed.contains(entry.orderID)
                 let locked = entry.submitted || duplicate || !entry.recipient.isComplete
                 HStack(spacing: 10) {
@@ -97,9 +86,8 @@ struct OrderBatchView: View {
         }
     }
 
-    private func detail(_ entry: BatchOrder) -> some View {
+    private func detail(_ entry: BatchOrder, pending: [BatchOrder], stamps: [PostageStamp], printed: Set<String>) -> some View {
         let index = pending.firstIndex { $0.id == entry.id }
-        let stamps = appStore.availableBatchStamps(amount: amount)
         let stamp = index.flatMap { stamps.indices.contains($0) ? stamps[$0] : nil }
         let settings = appStore.letterSettings(recipient: entry.recipient, note: entry.packingNote,
             needsStamp: withPostage && stamp != nil, stamp: withPostage ? stamp : nil)
@@ -111,7 +99,7 @@ struct OrderBatchView: View {
                     Button("Entfernen", role: .destructive) { batch.remove(entry.id) }
                         .disabled(batch.running)
                 }
-                if entry.submitted || appStore.printedOrderIDs.contains(entry.orderID) {
+                if entry.submitted || printed.contains(entry.orderID) {
                     Button("Druck im Verlauf prüfen …", action: openHistory)
                 } else {
                     BatchAddressEditor(batch: batch, order: entry).disabled(batch.running)
@@ -127,7 +115,7 @@ struct OrderBatchView: View {
                                 .font(.callout).foregroundStyle(.secondary)
                         }
                     } else if !settings.sender.isComplete {
-                        SettingsLink { Label("Absender ergänzen …", systemImage: "gearshape") }
+                        Button { appStore.openSettings() } label: { Label("Absender ergänzen …", systemImage: "gearshape") }
                     }
                     TextField("Packhinweis ergänzen", text: Binding(
                         get: { entry.packingNote },
@@ -139,16 +127,19 @@ struct OrderBatchView: View {
                     }
                 }
                 if !entry.packingNote.isEmpty {
-                    Button("Produktetiketten vorbereiten …") {
-                        appStore.reviewProductLabels(orderID: entry.orderID, packingNote: entry.packingNote)
+                    Button("Produktetiketten öffnen") {
+                        appStore.selection = .products
                     }.disabled(appStore.shippingBusy)
                 }
             }.padding(18).frame(maxWidth: 630, alignment: .leading).frame(maxWidth: .infinity)
         }
     }
 
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func footer(pending: [BatchOrder], visible: [BatchOrder], amounts: [String], amount: String,
+                        stamps: [String: [PostageStamp]]) -> some View {
+        let count = pending.count
+        let issue = appStore.batchPrintIssue(withPostage: withPostage, amount: amount, pending: pending)
+        return VStack(alignment: .leading, spacing: 8) {
             if let error = appStore.backupError {
                 Label("Automatische Sicherung fehlgeschlagen · \(error)", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange).font(.callout)
@@ -169,7 +160,7 @@ struct OrderBatchView: View {
                 }
                 let selectedIDs = Set(pending.map(\.id))
                 let hidden = selectedIDs.count - visible.filter { selectedIDs.contains($0.id) }.count
-                let remaining = appStore.availableBatchStamps(amount: amount).count - count
+                let remaining = (stamps[amount]?.count ?? 0) - count
                 if withPostage && count > 0 && (0...3).contains(remaining) {
                     Label("Nach diesem Druck noch \(remaining) Marken zu \(amount) €.", systemImage: "exclamationmark.circle")
                         .font(.callout).foregroundStyle(.orange)
@@ -183,7 +174,7 @@ struct OrderBatchView: View {
                         if !amounts.isEmpty {
                             Picker("Porto", selection: Binding(get: { amount }, set: { chosenAmount = $0 })) {
                                 ForEach(amounts, id: \.self) { value in
-                                    Text("\(value) € · \(appStore.availableBatchStamps(amount: value).count) verfügbar").tag(value)
+                                    Text("\(value) € · \(stamps[value]?.count ?? 0) verfügbar").tag(value)
                                 }
                             }.labelsHidden().fixedSize()
                         } else {

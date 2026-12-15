@@ -58,7 +58,7 @@ struct LabelHelperApp: App {
                 UpdateButton(center: appDelegate.updates, store: appStore)
             }
 
-            BrowserExtensionSetupCommands()
+            BrowserExtensionSetupCommands(appStore: appStore)
             ShippingCommands(appStore: appStore)
             CommandGroup(after: .newItem) {
                 Button("Etikett importieren …") {
@@ -78,17 +78,6 @@ struct LabelHelperApp: App {
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
             }
-        }
-
-        Window("Browser-Erweiterung einrichten", id: "browser-extension-setup") {
-            BrowserExtensionSetupView()
-        }
-        .defaultSize(width: 640, height: 650)
-        .windowResizability(.contentSize)
-
-        Settings {
-            SettingsView()
-                .environmentObject(appStore)
         }
     }
 }

@@ -4,37 +4,39 @@ import Foundation
 import LabelCore
 
 enum LabelPreviewRenderer {
+    // Expand a complete printer byte at once. The high bit is the leftmost black dot.
+    private static let grayBytes: [UInt64] = (0..<256).map { byte in
+        var pixels: UInt64 = 0
+        for bit in 0..<8 where byte & (0x80 >> bit) == 0 {
+            pixels |= UInt64(255) << (bit * 8)
+        }
+        return pixels.littleEndian
+    }
+
     static func image(from raster: LabelRaster) -> NSImage? {
         guard raster.width > 0,
               raster.height > 0,
               raster.bytesPerRow > 0,
-              raster.bitmap.count >= raster.bytesPerRow * raster.height else {
-            return nil
-        }
+              (raster.width - 1) / 8 < raster.bytesPerRow,
+              raster.height <= raster.bitmap.count / raster.bytesPerRow,
+              raster.bytesPerRow <= Int.max / 8 / raster.height else { return nil }
 
-        var grayscale = Data(repeating: 255, count: raster.width * raster.height)
-        grayscale.withUnsafeMutableBytes { destination in
-            guard let pixels = destination.bindMemory(to: UInt8.self).baseAddress else { return }
-            raster.bitmap.withUnsafeBytes { source in
-                guard let packed = source.bindMemory(to: UInt8.self).baseAddress else { return }
-                for y in 0..<raster.height {
-                    for x in 0..<raster.width {
-                        let byte = packed[y * raster.bytesPerRow + x / 8]
-                        if byte & (0x80 >> UInt8(x % 8)) != 0 {
-                            pixels[y * raster.width + x] = 0
-                        }
-                    }
+        let stride = raster.bytesPerRow * 8
+        var gray = Data(count: stride * raster.height)
+        gray.withUnsafeMutableBytes { pixels in
+            raster.bitmap.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                for index in 0..<(raster.bytesPerRow * raster.height) {
+                    pixels.storeBytes(of: grayBytes[Int(bytes[index])], toByteOffset: index * 8, as: UInt64.self)
                 }
             }
         }
-
-        guard let provider = CGDataProvider(data: grayscale as CFData),
+        guard let provider = CGDataProvider(data: gray as CFData),
               let image = CGImage(
                   width: raster.width,
                   height: raster.height,
                   bitsPerComponent: 8,
                   bitsPerPixel: 8,
-                  bytesPerRow: raster.width,
+                  bytesPerRow: stride,
                   space: CGColorSpaceCreateDeviceGray(),
                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
                   provider: provider,

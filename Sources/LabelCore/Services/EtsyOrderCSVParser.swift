@@ -84,8 +84,12 @@ public enum EtsyOrderCSVParser {
             let title = value(row, titleIndex)
             let quantity = Int(value(row, quantityIndex))
             var line: String?
-            if !title.isEmpty, let quantity, quantity > 0 {
-                line = ["\(quantity) × \(title)", value(row, variantIndex)].filter { !$0.isEmpty }.joined(separator: " · ")
+            if titleIndex != nil {
+                // A partially populated item export must not look like a complete order.
+                let amount = quantity.flatMap { $0 > 0 ? String($0) : nil } ?? "?"
+                let item = title.isEmpty ? "Artikelname fehlt" : title
+                line = ["\(amount) × \(item)", value(row, variantIndex)].filter { !$0.isEmpty }
+                    .map { $0.split(whereSeparator: \.isNewline).joined(separator: " ") }.joined(separator: " · ")
             }
             if let position = positions[identifier] {
                 if let line {

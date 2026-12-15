@@ -1,9 +1,10 @@
 import AppKit
 import CoreText
+import CryptoKit
 import LabelCore
 
 struct ProductLabelDraft: Equatable {
-    enum Kind: String, CaseIterable, Identifiable {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
         case figure = "Dekofigur"
         case keyring = "Schlüsselanhänger"
 
@@ -107,33 +108,40 @@ struct ProductLabelOrder: Equatable {
         let quantity: Int?
         let product: Match?
 
-        struct Match: Equatable {
+        struct Match: Equatable, Codable {
             let name: String
             let kind: ProductLabelDraft.Kind
             let code: String
         }
     }
 
-    var lines: [Line] {
-        packingNote.split(whereSeparator: \.isNewline).prefix(100).enumerated().map { index, raw in
-            let segments = raw.components(separatedBy: " · ")
-            let first = segments.first ?? ""
-            let head = first.components(separatedBy: " × ")
-            let quantity = head.count == 2 ? Int(head[0].trimmingCharacters(in: .whitespaces)) : nil
-            let title = (head.count == 2 ? head[1] : first).trimmingCharacters(in: .whitespaces)
-            let variants = Array(segments.dropFirst())
-            guard let quantity, (1...999).contains(quantity), !title.isEmpty else {
-                return Line(id: index, title: title, quantity: nil, product: nil)
+    let lines: [Line]
+
+    init(orderID: String, packingNote: String) {
+        self.orderID = orderID
+        self.packingNote = packingNote
+        lines = packingNote.split(whereSeparator: \.isNewline).enumerated().map { index, raw in
+            let text = raw.trimmingCharacters(in: .whitespaces)
+            guard let prefix = text.range(of: #"^[0-9]{1,3}\s*[×xX]\s+"#, options: .regularExpression),
+                  let quantity = Int(text.prefix(while: \.isNumber)), quantity > 0 else {
+                return Line(id: index, title: text, quantity: nil, product: nil)
             }
-            return Line(id: index, title: segments.dropFirst().isEmpty ? title : ([title] + variants).joined(separator: " · "),
-                        quantity: quantity, product: Self.resolve(title: title, variants: variants))
+            let title = String(text[prefix.upperBound...])
+            let segments = title.components(separatedBy: " · ")
+            guard !segments[0].contains(" × "), segments[0] != "Artikelname fehlt" else {
+                return Line(id: index, title: text, quantity: nil, product: nil)
+            }
+            let product = Self.resolve(title: segments[0], variants: Array(segments.dropFirst()))
+            return Line(id: index, title: title, quantity: quantity, product: product)
         }
     }
 
     private static let names = [
         "bruno": "Bruno", "caplo": "Caplo", "kaplo": "Caplo", "milo": "Milo", "cheddar": "Cheddar",
         "bello": "Bello", "benno": "Benno", "fino": "Fino", "fips": "Fips", "melli": "Melli",
-        "momo": "Momo", "nori": "Nori", "toffi": "Toffi", "balu": "Balu", "pumpy": "Pumpy", "pumpi": "Pumpy"
+        "momo": "Momo", "nori": "Nori", "toffi": "Toffi", "balu": "Balu", "pumpy": "Pumpy", "pumpi": "Pumpi",
+        "lumi": "Lumi", "nala": "Nala", "pufi": "Pufi", "rosi": "Rosi", "rudi": "Rudi",
+        "sally": "Sally", "wuschi": "Wuschi"
     ]
 
     private static func resolve(title: String, variants: [String]) -> Line.Match? {
@@ -146,7 +154,7 @@ struct ProductLabelOrder: Equatable {
                                          "gross", "groesse", "große", "xl", "figurenset", "paar", "digital", "stl", "datei"]) else { return nil }
 
         let keyTerms: Set<String> = ["schlusselanhanger", "schluesselanhaenger", "anhanger", "anhaenger", "keychain", "keyring"]
-        let figureTerms: Set<String> = ["dekofigur", "deko", "standfigur", "sammelfigur", "dekoration", "figur"]
+        let figureTerms: Set<String> = ["dekofigur", "deko", "standfigur", "sammelfigur", "tierfigur", "dekoration", "figur"]
         func kinds(in words: Set<String>) -> (key: Bool, figure: Bool) {
             (!words.isDisjoint(with: keyTerms), !words.isDisjoint(with: figureTerms))
         }
@@ -169,6 +177,37 @@ struct ProductLabelOrder: Equatable {
     private static func words(_ value: String) -> Set<String> {
         let folded = value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "de_DE"))
         return Set(folded.components(separatedBy: .alphanumerics.inverted).filter { !$0.isEmpty })
+    }
+}
+
+/// Remember only confirmed product fields. Quantity always comes from the current order.
+/// Hash the complete title including variants so no raw order text is stored in preferences.
+struct ProductLabelRules {
+    let defaults: UserDefaults
+
+    private func key(_ title: String) -> String {
+        let digest = SHA256.hash(data: Data(title.precomposedStringWithCanonicalMapping.utf8))
+        return "productLabel.match." + Data(digest).base64EncodedString()
+    }
+
+    func save(_ match: ProductLabelOrder.Line.Match?, for line: ProductLabelOrder.Line) {
+        guard line.quantity != nil else { return }
+        guard let match else { defaults.removeObject(forKey: key(line.title)); return }
+        defaults.set(try? JSONEncoder().encode(match), forKey: key(line.title))
+    }
+
+    func match(_ line: ProductLabelOrder.Line) -> ProductLabelOrder.Line.Match? {
+        guard line.quantity != nil, let data = defaults.data(forKey: key(line.title)) else { return nil }
+        return try? JSONDecoder().decode(ProductLabelOrder.Line.Match.self, from: data)
+    }
+
+    func corrections(for order: ProductLabelOrder) -> [Int: ProductLabelBatch.Correction] {
+        var result: [Int: ProductLabelBatch.Correction] = [:]
+        for line in order.lines {
+            guard let saved = match(line), let quantity = line.quantity else { continue }
+            result[line.id] = .init(name: saved.name, kind: saved.kind, code: saved.code, quantity: quantity)
+        }
+        return result
     }
 }
 

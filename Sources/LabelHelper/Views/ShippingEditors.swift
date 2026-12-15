@@ -34,6 +34,7 @@ struct PrinterConnectionView: View {
 }
 
 struct PrinterConnectionControls: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var appStore: AppStore
     @ObservedObject var bluetooth: BluetoothPrinterService
     var showsDiagnosticsLink = true
@@ -58,7 +59,10 @@ struct PrinterConnectionControls: View {
                 }
             }
             if showsDiagnosticsLink {
-                SettingsLink { Text("Druckereinstellungen …") }
+                Button("Druckereinstellungen …") {
+                    dismiss()
+                    appStore.openSettings(.printer)
+                }
             }
         }
         .padding(20).frame(width: 340)
