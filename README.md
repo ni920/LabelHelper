@@ -121,8 +121,8 @@ gespeichertes Format, auch wenn die Voreinstellung später geändert wird.
 
 1. Sende die Bestellung aus Etsy mit **An Label Helper senden** oder importiere eine Etsy-CSV mit Adresse, Artikelname, Menge und Varianten.
 2. Wähle im **Versand** die gewünschte Bestellung aus. **Produktetiketten** übernimmt diese Auswahl direkt. Du kannst oben die Bestellung wechseln.
-3. Bei bekannten Artikeln stehen Produktname, Variante, Typcode und Menge bereits fest. Die App zeigt zuerst die nächste unklare Position. **Übernehmen** gilt für diese Bestellung. **Übernehmen & merken** speichert auf diesem Mac Name, Variante und Typcode für denselben Artikeltitel mit denselben Optionen. **Vergessen** entfernt die Zuordnung. Die Menge kommt aus der aktuellen Bestellung.
-4. Trage den Hersteller einmal ein. Format und optionale Kontaktdaten bleiben lokal gespeichert. Prüfe die **Druckliste** und den Typcode (etwa `WB-BRU-FIG` oder `WB-BRU-KEY`) vor dem Druck.
+3. Ohne Profil erscheinen Artikelname und Optionen als Vorschlag. Bestätige die Angaben einmal mit **Übernehmen & merken**. Bei bekannten Artikeln stehen Produktname, Variante, Typcode und Menge bereits fest. Die App zeigt zuerst die nächste unklare Position. **Übernehmen** gilt für diese Bestellung. **Übernehmen & merken** speichert auf diesem Mac Name, Variante und Typcode für denselben Artikeltitel mit denselben Optionen. **Vergessen** entfernt die Zuordnung. Die Menge kommt aus der aktuellen Bestellung.
+4. Trage den Hersteller einmal ein. Format und optionale Kontaktdaten bleiben lokal gespeichert. Prüfe die **Druckliste** und den Typcode (etwa `ART-01`) vor dem Druck.
 
 Fehlen Artikeldaten, öffne die Bestelldetails in Etsy und übernimm sie erneut.
 Eine reine Adressdatei liefert keine Produkte. Unklare Mengen musst du bestätigen.
@@ -130,6 +130,17 @@ Der Sammeldruck benötigt eine Etsy-Bestellnummer und einen kompatiblen Bluetoot
 Er prüft vorab alle Positionen und ist auf 100 Etiketten pro Bestellung begrenzt.
 Bei Fehlern stoppt er und protokolliert die bestätigten Ausgaben. Ein erneuter
 Druck erfordert eine Freigabe. Porto und Versandetiketten bleiben separat.
+
+### Optionales Produktprofil
+
+Unter **Einstellungen → Allgemein → Produktetiketten** öffnest du den Profilordner. Speichere dort eine `Produktprofil.json` und klicke **Neu laden**. Ohne Datei funktioniert die App mit freien Eingaben. Beispiel für einen lokalen Katalog
+
+```json
+{"name":"Keramik","prefix":"ART","products":[{"name":"Tasse","code":"TAS"}],
+ "variants":[{"name":"Rot","code":"R","aliases":["Rubin"]}],"exclusions":["Set"]}
+```
+
+„Tasse Rubin“ ergibt `ART-TAS-R`. Mehrdeutige Treffer erfordern eine Bestätigung. Verwende für unterschiedliche Shops unterschiedliche Profilnamen. Gemerkte Zuordnungen sind an den Profilnamen gebunden.
 
 ### Etiketten und Endlosrollen
 

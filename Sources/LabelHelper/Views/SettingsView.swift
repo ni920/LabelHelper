@@ -48,6 +48,21 @@ private struct GeneralSettingsView: View {
                 }
                 TextField("Land", text: $appStore.senderCountry)
             }
+            Section("Produktetiketten") {
+                Toggle("Lokales Produktprofil verwenden", isOn: $appStore.productProfileEnabled)
+                if let profile = appStore.productProfile {
+                    LabeledContent(profile.name, value: "\(profile.products.count) Produkte · \(profile.variants.count) Varianten")
+                } else if let error = appStore.productProfileError {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                } else {
+                    Text("Freie Eingabe und gemerkte Zuordnungen. Für einen eigenen Katalog lege Produktprofil.json im Datenordner ab.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Profilordner öffnen") { NSWorkspace.shared.open(appStore.applicationDataLocation.rootURL) }
+                    Button("Neu laden", action: appStore.reloadProductProfile).disabled(!appStore.productProfileEnabled)
+                }
+            }
             Section("Daten") {
                 Toggle("Beim Start einmal täglich lokal sichern", isOn: $automaticBackup)
                     .disabled(!appStore.canManageApplicationData)

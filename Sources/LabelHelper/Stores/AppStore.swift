@@ -73,15 +73,34 @@ final class AppStore: ObservableObject {
     }
 
 
+    @Published private(set) var productProfile: ProductProfile?
+    @Published private(set) var productProfileError: String?
+    var productProfileURL: URL { applicationDataLocation.rootURL.appendingPathComponent("Produktprofil.json") }
+    var productProfileEnabled: Bool {
+        get { !defaults.bool(forKey: "productProfileDisabled") }
+        set {
+            defaults.set(!newValue, forKey: "productProfileDisabled")
+            reloadProductProfile()
+        }
+    }
+
+    func reloadProductProfile() {
+        productProfileError = nil
+        productProfile = nil
+        guard productProfileEnabled, FileManager.default.fileExists(atPath: productProfileURL.path) else { return }
+        do { productProfile = try ProductProfile.load(from: productProfileURL) }
+        catch { productProfileError = error.localizedDescription }
+    }
+
     var draftOrderID: String? { activeBrowserOrder?.orderID ?? activeCSVOrderID }
 
     private func refreshProductOrder() {
         if let selectedBatchID {
             productLabelOrder = orderBatch.orders.first { $0.id == selectedBatchID }.map {
-                ProductLabelOrder(orderID: $0.orderID, packingNote: $0.packingNote)
+                ProductLabelOrder(orderID: $0.orderID, packingNote: $0.packingNote, profile: productProfile)
             }
         } else if let id = draftOrderID {
-            productLabelOrder = ProductLabelOrder(orderID: id, packingNote: activeBrowserOrder?.packingNote ?? packingNote)
+            productLabelOrder = ProductLabelOrder(orderID: id, packingNote: activeBrowserOrder?.packingNote ?? packingNote, profile: productProfile)
         } else {
             productLabelOrder = nil
         }
@@ -257,6 +276,7 @@ final class AppStore: ObservableObject {
         combinedLabel = defaults.data(forKey: Keys.combinedLabel)
             .flatMap { try? JSONDecoder().decode(CombinedLabelSettings.self, from: $0) } ?? .standard
         continuousExtraFeedMM = defaults.double(forKey: Keys.continuousExtraFeedMM)
+        reloadProductProfile()
         restoreProductBatchStatuses()
         lastMessage = applicationDataLocation.warning ?? (applicationDataLocation.migratedLegacyData
             ? "Die lokalen App-Daten wurden sicher in den neuen Label-Helper-Ordner verschoben."

@@ -4,30 +4,23 @@ import CryptoKit
 import LabelCore
 
 struct ProductLabelDraft: Equatable {
-    enum Kind: String, Codable, CaseIterable, Identifiable {
-        case figure = "Dekofigur"
-        case keyring = "Schlüsselanhänger"
-
-        var id: String { rawValue }
-        var suffix: String { self == .figure ? "FIG" : "KEY" }
-    }
-
     var name = ""
-    var kind = Kind.figure
+    var kind = ""
     var typeCode = ""
     var manufacturer = ""
     var includeContact = false
     var address = ""
     var email = ""
 
-    var suggestedCode: String? {
-        let cleaned = name.folding(options: [.diacriticInsensitive, .widthInsensitive],
+    func suggestedCode(using profile: ProductProfile? = nil) -> String? {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        if let code = profile?.suggestedCode(name: name, kind: kind) { return code }
+        let cleaned = (name + " " + kind).folding(options: [.diacriticInsensitive, .widthInsensitive],
                                    locale: Locale(identifier: "de_DE")).uppercased()
         let slug = cleaned.components(separatedBy: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789").inverted)
             .filter { !$0.isEmpty }.joined(separator: "-")
         guard !slug.isEmpty else { return nil }
-        let base = ["BRUNO": "BRU", "CAPLO": "CAP"][slug] ?? slug
-        return "WB-\(String(base.prefix(24)))-\(kind.suffix)"
+        return slug.count <= 40 ? slug : nil
     }
 }
 
@@ -50,12 +43,11 @@ enum ProductLabelWriter {
         let name = trimmed(draft.name), code = trimmed(draft.typeCode), maker = trimmed(draft.manufacturer)
         let address = trimmed(draft.address), email = trimmed(draft.email)
         guard !name.isEmpty, !code.isEmpty, !maker.isEmpty else { throw InputError.missingFields }
-        guard code.range(of: "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$", options: .regularExpression) != nil,
-              code.utf8.count == code.count, !code.contains(where: \.isNewline) else { throw InputError.invalidCode }
+        guard ProductProfile.validCode(code) else { throw InputError.invalidCode }
         if draft.includeContact, address.isEmpty || !email.contains("@") || email.contains(where: \.isWhitespace) {
             throw InputError.missingContact
         }
-        guard name.count <= 120, maker.count <= 120, !draft.includeContact || (address.count <= 240 && email.count <= 120) else {
+        guard name.count <= 120, draft.kind.count <= 120, maker.count <= 120, !draft.includeContact || (address.count <= 240 && email.count <= 120) else {
             throw InputError.doesNotFit
         }
 
@@ -68,7 +60,7 @@ enum ProductLabelWriter {
             ]))
         }
         line(name, size: 12, weight: .semibold)
-        line(draft.kind.rawValue, size: 9)
+        if !trimmed(draft.kind).isEmpty { line(trimmed(draft.kind), size: 9) }
         line("Typ: \(code)", size: 11, weight: .semibold)
         line("Hersteller: \(maker)", size: 9)
         if draft.includeContact {
@@ -110,14 +102,14 @@ struct ProductLabelOrder: Equatable {
 
         struct Match: Equatable, Codable {
             let name: String
-            let kind: ProductLabelDraft.Kind
+            let kind: String
             let code: String
         }
     }
 
     let lines: [Line]
 
-    init(orderID: String, packingNote: String) {
+    init(orderID: String, packingNote: String, profile: ProductProfile? = nil) {
         self.orderID = orderID
         self.packingNote = packingNote
         lines = packingNote.split(whereSeparator: \.isNewline).enumerated().map { index, raw in
@@ -131,62 +123,22 @@ struct ProductLabelOrder: Equatable {
             guard !segments[0].contains(" × "), segments[0] != "Artikelname fehlt" else {
                 return Line(id: index, title: text, quantity: nil, product: nil)
             }
-            let product = Self.resolve(title: segments[0], variants: Array(segments.dropFirst()))
+            let product = profile?.resolve(title: segments[0], options: Array(segments.dropFirst()))
             return Line(id: index, title: title, quantity: quantity, product: product)
         }
     }
 
-    private static let names = [
-        "bruno": "Bruno", "caplo": "Caplo", "kaplo": "Caplo", "milo": "Milo", "cheddar": "Cheddar",
-        "bello": "Bello", "benno": "Benno", "fino": "Fino", "fips": "Fips", "melli": "Melli",
-        "momo": "Momo", "nori": "Nori", "toffi": "Toffi", "balu": "Balu", "pumpy": "Pumpy", "pumpi": "Pumpi",
-        "lumi": "Lumi", "nala": "Nala", "pufi": "Pufi", "rosi": "Rosi", "rudi": "Rudi",
-        "sally": "Sally", "wuschi": "Wuschi"
-    ]
-
-    private static func resolve(title: String, variants: [String]) -> Line.Match? {
-        let titleWords = words(title)
-        let optionWords = Set(variants.flatMap { words($0) })
-        let combined = titleWords.union(optionWords)
-        let candidates = Set(combined.compactMap { names[$0] })
-        guard candidates.count == 1, let name = candidates.first,
-              combined.isDisjoint(with: ["set", "bundle", "duo", "paket", "sortiert", "mini", "miniatur",
-                                         "gross", "groesse", "große", "xl", "figurenset", "paar", "digital", "stl", "datei"]) else { return nil }
-
-        let keyTerms: Set<String> = ["schlusselanhanger", "schluesselanhaenger", "anhanger", "anhaenger", "keychain", "keyring"]
-        let figureTerms: Set<String> = ["dekofigur", "deko", "standfigur", "sammelfigur", "tierfigur", "dekoration", "figur"]
-        func kinds(in words: Set<String>) -> (key: Bool, figure: Bool) {
-            (!words.isDisjoint(with: keyTerms), !words.isDisjoint(with: figureTerms))
-        }
-        let options = kinds(in: optionWords)
-        let named = kinds(in: titleWords)
-        guard !(options.key && options.figure) else { return nil }
-        let kind: ProductLabelDraft.Kind
-        if options.key, !named.figure || named.key { kind = .keyring }
-        else if options.figure, !named.key || named.figure { kind = .figure }
-        else if options.key || options.figure { return nil }
-        else if named.key && !named.figure { kind = .keyring }
-        else if named.figure && !named.key { kind = .figure }
-        else { return nil }
-
-        let proposed = ProductLabelDraft(name: name, kind: kind)
-        guard let code = proposed.suggestedCode else { return nil }
-        return .init(name: name, kind: kind, code: code)
-    }
-
-    private static func words(_ value: String) -> Set<String> {
-        let folded = value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "de_DE"))
-        return Set(folded.components(separatedBy: .alphanumerics.inverted).filter { !$0.isEmpty })
-    }
 }
 
 /// Remember only confirmed product fields. Quantity always comes from the current order.
 /// Hash the complete title including variants so no raw order text is stored in preferences.
 struct ProductLabelRules {
     let defaults: UserDefaults
+    var profileName: String? = nil
 
     private func key(_ title: String) -> String {
-        let digest = SHA256.hash(data: Data(title.precomposedStringWithCanonicalMapping.utf8))
+        let scoped = (profileName.map { $0 + "\u{0}" } ?? "") + title
+        let digest = SHA256.hash(data: Data(scoped.precomposedStringWithCanonicalMapping.utf8))
         return "productLabel.match." + Data(digest).base64EncodedString()
     }
 
@@ -214,7 +166,7 @@ struct ProductLabelRules {
 struct ProductLabelBatch {
     struct Correction {
         let name: String
-        let kind: ProductLabelDraft.Kind
+        let kind: String
         let code: String
         let quantity: Int
     }

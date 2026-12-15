@@ -122,7 +122,7 @@ struct LetterReviewView: View {
     private var packingNoteField: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Packhinweis").font(.headline)
-            TextField("Zum Beispiel 1 × Capy Gold", text: $appStore.packingNote, axis: .vertical)
+            TextField("Zum Beispiel 1 × Tasse · Blau", text: $appStore.packingNote, axis: .vertical)
                 .lineLimit(1...6)
                 .textFieldStyle(.roundedBorder)
         }

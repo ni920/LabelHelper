@@ -106,17 +106,34 @@ struct PrintLayoutTests {
         try require(sections.reduce(0) { $0 + $1.uncompressedLength } == raster.bitmap.count, "Printer data truncated the strip")
     }
 
+    private static let catalogProfile = ProductProfile(name: "Test", prefix: "ART",
+        products: [.init(name: "Tasse", code: "TAS", aliases: nil), .init(name: "Teller", code: "TEL", aliases: nil),
+                   .init(name: "Dose", code: "DOSE", aliases: nil)],
+        variants: [.init(name: "Rot", code: "R", aliases: ["Rubin"]), .init(name: "Blau", code: "B", aliases: nil)],
+        exclusions: ["Set", "Mini", "STL"])
+
     private static func checkProductLabels() throws {
+        let local = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: local) }
+        try JSONEncoder().encode(catalogProfile).write(to: local)
+        let loaded = try ProductProfile.load(from: local)
+        try require(ProductLabelDraft(name: "Tasse", kind: "Rot").suggestedCode() == "TASSE-ROT", "Neutral code")
+        try require(ProductLabelOrder(orderID: "12345", packingNote: "2 × Tasse Rot").lines.first?.product == nil, "Unexpected catalog")
+        try require(loaded.resolve(title: "Tasse Rubin", options: [])?.code == "ART-TAS-R", "Alias failed")
+        try require(loaded.resolve(title: "Tasse Blau", options: ["Rot"]) == nil, "Conflicting variants")
+        try require(loaded.resolve(title: "Tasse Blau Set", options: []) == nil, "Excluded item")
+        try require(loaded.resolve(title: "Tasse Teller Blau", options: []) == nil, "Ambiguous items")
+        try require(loaded.resolve(title: "Tasse", options: []) == nil, "Missing variant")
         let small = LabelFormat.custom(widthMM: 50, heightMM: 30)
-        var draft = ProductLabelDraft(name: "Bruno", typeCode: "WB-BRU-FIG", manufacturer: "Beispiel GmbH")
-        for (kind, expected) in [(ProductLabelDraft.Kind.figure, "WB-BRU-FIG"), (.keyring, "WB-BRU-KEY")] {
+        var draft = ProductLabelDraft(name: "Tasse", typeCode: "ART-TAS-R", manufacturer: "Beispiel GmbH")
+        for (kind, expected) in [("Rot", "ART-TAS-R"), ("Blau", "ART-TAS-B")] {
             draft.kind = kind
-            try require(draft.suggestedCode == expected, "Variant needs a distinct stable ID")
+            try require(draft.suggestedCode(using: loaded) == expected, "Variant needs a distinct stable ID")
             draft.typeCode = expected
             let pdf = try ProductLabelWriter.makePDF(draft, format: small)
             let page = PDFDocument(data: pdf)?.page(at: 0)
             let printed = page?.string ?? ""
-            for field in [draft.name, kind.rawValue, expected, draft.manufacturer] {
+            for field in [draft.name, kind, expected, draft.manufacturer] {
                 try require(printed.contains(field), "Missing product label field: \(field)")
             }
             let raster = try LabelRenderer.render(pdfData: pdf, format: small)
@@ -136,12 +153,12 @@ struct PrintLayoutTests {
             throw TestFailure.assertion("Accepted incomplete contact data")
         } catch ProductLabelWriter.InputError.missingContact {}
         draft.includeContact = false
-        draft.typeCode = "BRU FIG"
+        draft.typeCode = "ART TAS"
         do {
             _ = try ProductLabelWriter.makePDF(draft, format: wide)
             throw TestFailure.assertion("Accepted invalid product code")
         } catch ProductLabelWriter.InputError.invalidCode {}
-        draft.typeCode = "WB-BRU-KEY"
+        draft.typeCode = "ART-TAS-B"
         draft.name = String(repeating: "Muster ", count: 15)
         do {
             _ = try ProductLabelWriter.makePDF(draft, format: .custom(widthMM: 20, heightMM: 15))
@@ -151,7 +168,7 @@ struct PrintLayoutTests {
 
     @MainActor
     private static func checkProductLabelBatch() async throws {
-        let order = ProductLabelOrder(orderID: "12345", packingNote: "2 × Bruno Schlüsselanhänger\n1 × Caplo Dekofigur")
+        let order = ProductLabelOrder(orderID: "12345", packingNote: "2 × Tasse Blau\n1 × Teller Rot", profile: catalogProfile)
         let format = LabelFormat.custom(widthMM: 50, heightMM: 30)
         let profile = ProductLabelDraft(manufacturer: "Beispiel GmbH")
         func raster(_ draft: ProductLabelDraft) throws -> LabelRaster {
@@ -187,7 +204,7 @@ struct PrintLayoutTests {
         } catch SimulatedFailure.storage {}
         try require(sent.count == 1, "Continued printing without saving progress")
 
-        let mixed = ProductLabelOrder(orderID: "12346", packingNote: "2 × Bruno Schlüsselanhänger\n1 × Unbekannt")
+        let mixed = ProductLabelOrder(orderID: "12346", packingNote: "2 × Tasse Blau\n1 × Unbekannt", profile: catalogProfile)
         var renders = 0
         do {
             _ = try ProductLabelBatch.make(order: mixed, corrections: [:], profile: profile, render: {
@@ -197,12 +214,12 @@ struct PrintLayoutTests {
             throw TestFailure.assertion("Silently dropped an unresolved Wobbl")
         } catch ProductLabelBatch.PlanError.unresolved {}
         try require(renders == 0, "Rendered before checking all matching positions")
-        let fix = ProductLabelBatch.Correction(name: "Milo", kind: .figure, code: "WB-MILO-FIG", quantity: 1)
+        let fix = ProductLabelBatch.Correction(name: "Dose", kind: "Rot", code: "ART-DOSE-R", quantity: 1)
         let corrected = try ProductLabelBatch.make(order: mixed, corrections: [1: fix], profile: profile, render: raster)
         try require(corrected.map(\.quantity) == [2, 1], "Correction did not restore the full order")
 
         do {
-            let oversized = ProductLabelOrder(orderID: "12347", packingNote: "101 × Bruno Schlüsselanhänger")
+            let oversized = ProductLabelOrder(orderID: "12347", packingNote: "101 × Tasse Blau", profile: catalogProfile)
             _ = try ProductLabelBatch.make(order: oversized, corrections: [:], profile: profile, render: raster)
             throw TestFailure.assertion("Allowed unsafe print count")
         } catch ProductLabelBatch.PlanError.tooMany {}
@@ -212,35 +229,17 @@ struct PrintLayoutTests {
     private static func checkProductLabelAutofill() throws {
         let recipient = RecipientAddress(name: "Test", street1: "Weg 1", postalCode: "12345", city: "Stadt", country: "DE")
         let browser = BrowserOrderPayload(orderID: "12345", recipient: recipient, packingNote: """
-        2 × Bruno Hochlandrind · Schlüsselanhänger · Braun
-        1 × Caplo Dekofigur
-        1 × Bruno
-        1 × Bruno · Figur · Anhänger
-        1 × Bruno Dekofigur · Schlüsselanhänger
-        1 × Bruno und Milo Figurenset
-        1 × Unbekannt Schlüsselanhänger
-        3 × Bruno Mini Schlüsselanhänger
-        1 × Bruno STL Dekofigur
-        Menge unbekannt: Bruno
+        2 × Tasse · Blau
+        3x Teller Rot
+        1 x Dose Rubin
+        2 × Tasse Blau · Rot
+        Menge unbekannt
         """)
         let decoded = try BrowserOrderLink.decode(BrowserOrderLink.makeURL(for: browser))
-        let lines = ProductLabelOrder(orderID: decoded.orderID, packingNote: decoded.packingNote ?? "").lines
-        try require(lines.count == 10, "Order positions were lost")
-        try require(lines[0].product?.code == "WB-BRU-KEY" && lines[0].quantity == 2, "Keyring or quantity not filled")
-        try require(lines[1].product?.code == "WB-CAP-FIG" && lines[1].quantity == 1, "Figure not filled")
-        try require(lines.dropFirst(2).allSatisfy { $0.product == nil }, "Unknown, conflicting or special variants were guessed")
-        try require(lines.last?.quantity == nil, "Unknown quantity was guessed")
-
-        let catalog = ProductLabelOrder(orderID: "44445", packingNote: """
-        2 × Highland Cow Bruno 3D Tierfigur in Strickoptik
-        3x Katze Nala 3D Tierfigur
-        1 x Westie Wuschi 3D gedruckte Sammelfigur
-        2 × Caplo Schlüsselanhänger · Dekofigur
-        """)
-        try require(catalog.lines.map { $0.product?.code } == ["WB-BRU-FIG", "WB-NALA-FIG", "WB-WUSCHI-FIG", nil],
-                    "Catalog recognition or conflict detection failed")
-        try require(catalog.lines.map(\.quantity) == [2, 3, 1, 2], "Incorrect quantity prefix")
-        let long = ProductLabelOrder(orderID: "44446", packingNote: String(repeating: "1 × Bruno Figur\n", count: 101))
+        let lines = ProductLabelOrder(orderID: decoded.orderID, packingNote: decoded.packingNote ?? "", profile: catalogProfile).lines
+        try require(lines.map { $0.product?.code } == ["ART-TAS-B", "ART-TEL-R", "ART-DOSE-R", nil, nil], "Recognition failed")
+        try require(lines.map(\.quantity) == [2, 3, 1, 2, nil], "Incorrect quantity prefix")
+        let long = ProductLabelOrder(orderID: "44446", packingNote: String(repeating: "1 × Tasse Figur\n", count: 101))
         try require(long.lines.count == 101, "Oversized order was silently truncated")
 
         let suite = "LabelHelperTests.\(UUID().uuidString)"
@@ -249,7 +248,7 @@ struct PrintLayoutTests {
         let rules = ProductLabelRules(defaults: defaults)
         let special = ProductLabelOrder(orderID: "50111", packingNote: "2 × Beispiel · Braun")
         let later = ProductLabelOrder(orderID: "50222", packingNote: "5 × Beispiel · Braun\n1 × Beispiel · Blau\nBeispiel · Braun")
-        rules.save(.init(name: "Beispiel", kind: .figure, code: "B-1"), for: special.lines[0])
+        rules.save(.init(name: "Beispiel", kind: "Rot", code: "B-1"), for: special.lines[0])
         let saved = ProductLabelRules(defaults: defaults).corrections(for: later)
         try require(saved.count == 1 && saved[0]?.quantity == 5 && saved[0]?.code == "B-1",
                     "Rule leaked to other variants or used an old quantity")
@@ -258,18 +257,18 @@ struct PrintLayoutTests {
 
         let csv = """
         Order ID,Full Name,Street 1,Ship City,Ship Zipcode,Item Name,Quantity,Variations
-        22222,Test,Weg 1,Stadt,12345,Milo Otter,3,Dekofigur
-        33333,Test,Weg 1,Stadt,12345,Caplo Capybara,1,Schlüsselanhänger
+        22222,Test,Weg 1,Stadt,12345,Dose,3,Rot
+        33333,Test,Weg 1,Stadt,12345,Teller,1,Blau
         """
         let orders = try EtsyOrderCSVParser.parse(text: csv)
-        let incomplete = try EtsyOrderCSVParser.parse(text: csv + "\n22222,Test,Weg 1,Stadt,12345,Bruno Figur,,")
+        let incomplete = try EtsyOrderCSVParser.parse(text: csv + "\n22222,Test,Weg 1,Stadt,12345,Tasse Figur,,")
         let partial = ProductLabelOrder(orderID: incomplete[0].id, packingNote: incomplete[0].packingNote ?? "")
         try require(partial.lines.count == 2 && partial.lines[1].quantity == nil,
                     "CSV with missing quantity silently dropped a position")
-        let first = ProductLabelOrder(orderID: orders[0].id, packingNote: orders[0].packingNote ?? "")
-        let second = ProductLabelOrder(orderID: orders[1].id, packingNote: orders[1].packingNote ?? "")
-        try require(first.lines.map { $0.product?.code } == ["WB-MILO-FIG"], "CSV figure not filled")
-        try require(second.lines.map { $0.product?.code } == ["WB-CAP-KEY"], "CSV orders were mixed or keyring not filled")
+        let first = ProductLabelOrder(orderID: orders[0].id, packingNote: orders[0].packingNote ?? "", profile: catalogProfile)
+        let second = ProductLabelOrder(orderID: orders[1].id, packingNote: orders[1].packingNote ?? "", profile: catalogProfile)
+        try require(first.lines.map { $0.product?.code } == ["ART-DOSE-R"], "CSV figure not filled")
+        try require(second.lines.map { $0.product?.code } == ["ART-TEL-B"], "CSV orders were mixed or variant not filled")
         try require(ProductLabelOrder(orderID: "44444", packingNote: "").lines.isEmpty, "A missing line was fabricated")
     }
 

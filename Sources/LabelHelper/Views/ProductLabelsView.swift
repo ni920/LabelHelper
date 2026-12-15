@@ -9,7 +9,7 @@ struct ProductLabelsView: View {
     @AppStorage("productLabelAddress") private var address = ""
     @AppStorage("productLabelEmail") private var email = ""
     @State private var name = ""
-    @State private var kind = ProductLabelDraft.Kind.figure
+    @State private var kind = ""
     @State private var typeCode = ""
     @AppStorage("productLabelIncludeContact") private var includeContact = false
     @State private var corrections: [Int: ProductLabelBatch.Correction] = [:]
@@ -18,7 +18,10 @@ struct ProductLabelsView: View {
     @State private var confirmReprint = false
     @State private var selectedLine: Int?
     @AppStorage("productLabelFormat") private var selectedFormat = LabelFormat.address70x36.id
-    private let rules = ProductLabelRules(defaults: .standard)
+    private var rules: ProductLabelRules {
+        ProductLabelRules(defaults: .standard, profileName: appStore.productProfile?.name)
+    }
+    private var suggestedCode: String? { draft.suggestedCode(using: appStore.productProfile) }
     @State private var remembered: Set<Int> = []
     private struct PreviewInput: Equatable {
         let draft: ProductLabelDraft
@@ -56,6 +59,11 @@ struct ProductLabelsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let profile = appStore.productProfile {
+                    Label("Produktprofil · \(profile.name)", systemImage: "tag").foregroundStyle(.secondary)
+                } else if let issue = appStore.productProfileError {
+                    Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
                 if !appStore.orderBatch.orders.isEmpty {
                     Picker("Bestellung", selection: $appStore.selectedBatchID) {
                         if let draftID = appStore.draftOrderID {
@@ -145,7 +153,7 @@ struct ProductLabelsView: View {
                         }
                         if needsCorrection(selected) {
                             if selected.product == nil && corrections[selected.id] == nil {
-                                Label("Bitte Produkt unten ergänzen und übernehmen.", systemImage: "exclamationmark.triangle")
+                                Label("Bitte Angaben unten prüfen und übernehmen.", systemImage: "exclamationmark.triangle")
                                     .foregroundStyle(.secondary)
                             }
                             HStack {
@@ -250,7 +258,7 @@ struct ProductLabelsView: View {
                 DisclosureGroup("Druckliste · \(positions.count - missing) von \(positions.count) Positionen zugeordnet") {
                     ForEach(Array(positions.enumerated()), id: \.offset) { row in
                         if let item = row.element {
-                            Text("\(item.quantity) × \(item.name) · \(item.kind.rawValue) · \(item.code)")
+                            Text(["\(item.quantity) × \(item.name)", item.kind, item.code].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
@@ -304,43 +312,45 @@ struct ProductLabelsView: View {
         selectedLine = line?.id
         let correction = line.flatMap { corrections[$0.id] }
         correctionQuantity = correction?.quantity ?? 1
-        name = correction?.name ?? line?.product?.name ?? ""
-        kind = correction?.kind ?? line?.product?.kind ?? .figure
-        typeCode = correction?.code ?? line?.product?.code ?? ""
+        let fields = line?.title.components(separatedBy: " · ") ?? []
+        name = correction?.name ?? line?.product?.name ?? fields.first ?? ""
+        kind = correction?.kind ?? line?.product?.kind ?? fields.dropFirst().joined(separator: " · ")
+        typeCode = correction?.code ?? line?.product?.code ?? suggestedCode ?? ""
     }
 
-    private var productNameBinding: Binding<String> {
-        Binding(get: { name }, set: { newName in
-            if name != newName { typeCode = ProductLabelDraft(name: newName, kind: kind).suggestedCode ?? "" }
-            name = newName
-        })
-    }
-
-    private var productKindBinding: Binding<ProductLabelDraft.Kind> {
-        Binding(get: { kind }, set: { newKind in
-            if kind != newKind { typeCode = ProductLabelDraft(name: name, kind: newKind).suggestedCode ?? "" }
-            kind = newKind
-        })
+    private func editProduct(name newName: String, kind newKind: String) {
+        let automatic = typeCode.isEmpty || typeCode == suggestedCode
+        name = newName
+        kind = newKind
+        if automatic { typeCode = suggestedCode ?? "" }
     }
 
     private var form: some View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
             GridRow {
                 Text("Produktname")
-                TextField("z. B. Bruno", text: productNameBinding).accessibilityLabel("Produktname")
+                TextField("Produktname", text: Binding(get: { name }, set: { editProduct(name: $0, kind: kind) }))
             }
             GridRow {
                 Text("Variante")
-                Picker("Variante", selection: productKindBinding) {
-                    ForEach(ProductLabelDraft.Kind.allCases) { Text($0.rawValue).tag($0) }
-                }.labelsHidden()
+                HStack {
+                    TextField("Optional", text: Binding(get: { kind }, set: { editProduct(name: name, kind: $0) }))
+                        .accessibilityLabel("Variante")
+                    if let profile = appStore.productProfile, !profile.variants.isEmpty {
+                        Menu("Aus Profil") {
+                            ForEach(profile.variants, id: \.code) { item in
+                                Button(item.name) { editProduct(name: name, kind: item.name) }
+                            }
+                        }.fixedSize()
+                    }
+                }
             }
             GridRow {
                 Text("Typcode")
                 HStack {
-                    TextField("z. B. WB-BRU-FIG", text: $typeCode).accessibilityLabel("Typcode")
-                    Button("Vorschlagen") { if let code = draft.suggestedCode { typeCode = code } }
-                        .disabled(draft.suggestedCode == nil)
+                    TextField("z. B. ART-01", text: $typeCode).accessibilityLabel("Typcode")
+                    Button("Vorschlagen") { if let code = suggestedCode { typeCode = code } }
+                        .disabled(suggestedCode == nil)
                 }
             }
             GridRow {
