@@ -5,8 +5,15 @@ import SwiftUI
 struct ProductLabelsView: View {
     @ObservedObject var appStore: AppStore
     @ObservedObject var bluetooth: BluetoothPrinterService
-    @AppStorage("productLabelManufacturer") private var manufacturer = ""
-    @AppStorage("productLabelAddress") private var address = ""
+    @AppStorage("productLabelManufacturer") private var manufacturerOverride = ""
+    private var manufacturer: String {
+        manufacturerOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? appStore.senderName : manufacturerOverride
+    }
+    @AppStorage("productLabelAddress") private var addressOverride = ""
+    private var address: String {
+        guard addressOverride.isEmpty, manufacturerOverride.isEmpty, appStore.senderAddress.isComplete else { return addressOverride }
+        return [appStore.senderStreet, appStore.senderPostalCode + " " + appStore.senderCity, appStore.senderCountry].joined(separator: ", ")
+    }
     @AppStorage("productLabelEmail") private var email = ""
     @State private var name = ""
     @State private var kind = ""
@@ -19,9 +26,9 @@ struct ProductLabelsView: View {
     @State private var selectedLine: Int?
     @AppStorage("productLabelFormat") private var selectedFormat = LabelFormat.address70x36.id
     private var rules: ProductLabelRules {
-        ProductLabelRules(defaults: .standard, profileName: appStore.productProfile?.name)
+        ProductLabelRules(defaults: appStore.defaults, profileName: appStore.productProfile?.name)
     }
-    private var suggestedCode: String? { draft.suggestedCode(using: appStore.productProfile) }
+    private var suggestedCode: String? { appStore.productRules.code(name: name, kind: kind, profile: appStore.productProfile) }
     @State private var remembered: Set<Int> = []
     private struct PreviewInput: Equatable {
         let draft: ProductLabelDraft
@@ -313,7 +320,8 @@ struct ProductLabelsView: View {
         let correction = line.flatMap { corrections[$0.id] }
         correctionQuantity = correction?.quantity ?? 1
         let fields = line?.title.components(separatedBy: " · ") ?? []
-        name = correction?.name ?? line?.product?.name ?? fields.first ?? ""
+        let title = fields.first ?? ""
+        name = correction?.name ?? line?.product?.name ?? appStore.productRules.extract(title) ?? title
         kind = correction?.kind ?? line?.product?.kind ?? fields.dropFirst().joined(separator: " · ")
         typeCode = correction?.code ?? line?.product?.code ?? suggestedCode ?? ""
     }
@@ -355,7 +363,15 @@ struct ProductLabelsView: View {
             }
             GridRow {
                 Text("Hersteller")
-                TextField("Name oder Firmenname", text: $manufacturer).accessibilityLabel("Hersteller")
+                HStack {
+                    TextField(appStore.senderName.isEmpty ? "Name oder Firmenname" : appStore.senderName, text: $manufacturerOverride)
+                        .accessibilityLabel("Abweichender Hersteller")
+                    if manufacturerOverride.isEmpty {
+                        Text("Wie Absender").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Button("Absender verwenden") { manufacturerOverride = ""; addressOverride = "" }
+                    }
+                }
             }
             GridRow {
                 Color.clear.frame(width: 0, height: 0)
@@ -364,7 +380,7 @@ struct ProductLabelsView: View {
             if includeContact {
                 GridRow {
                     Text("Postanschrift")
-                    TextField("Straße, PLZ, Ort, Land", text: $address, axis: .vertical)
+                    TextField(address.isEmpty ? "Straße, PLZ, Ort, Land" : address, text: $addressOverride, axis: .vertical)
                         .lineLimit(1...3).accessibilityLabel("Postanschrift")
                 }
                 GridRow {

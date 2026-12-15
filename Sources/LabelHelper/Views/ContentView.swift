@@ -5,7 +5,7 @@ enum SidebarSelection: String, CaseIterable, Identifiable {
     case printer, queue, designer, settings
     case labels
     case postage
-    case products
+    case products, dhl
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum SidebarSelection: String, CaseIterable, Identifiable {
         case .labels: "Label-Verlauf"
         case .postage: "Briefmarken"
         case .products: "Produktetiketten"
+        case .dhl: "DHL-Paket"
         }
     }
 
@@ -30,12 +31,14 @@ enum SidebarSelection: String, CaseIterable, Identifiable {
         case .labels: "clock.arrow.circlepath"
         case .postage: "rectangle.stack"
         case .products: "tag"
+        case .dhl: "shippingbox"
         }
     }
 }
 
 struct ContentView: View {
     @EnvironmentObject private var appStore: AppStore
+    @EnvironmentObject private var companies: Companies
     @State private var journey = ShippingRoute()
     @State private var presentsDraft = false
     @State private var hasLoadedDraft = false
@@ -43,6 +46,9 @@ struct ContentView: View {
 
     var body: some View {
         navigationEvents
+            .alert("Profil", isPresented: Binding(get: { companies.error != nil }, set: { if !$0 { companies.error = nil } })) {
+                Button("OK") { companies.error = nil }
+            } message: { Text(companies.error ?? "") }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     if appStore.selection == .printer || appStore.selection == .postage || appStore.selection == .queue {
@@ -66,8 +72,11 @@ struct ContentView: View {
 
     private var sidebar: some View {
         List {
+            CompanyChooser()
+                .disabled(!appStore.canSwitchCompany)
             Section("Bestellungen") {
                 destination(.printer)
+                destination(.dhl).disabled(appStore.shippingBusy)
                 destination(.queue)
                 destination(.labels)
             }
@@ -101,6 +110,7 @@ struct ContentView: View {
             LabelDesignerView(appStore: appStore).padding().navigationTitle("Designer")
         case .settings:
             SettingsView()
+        case .dhl: DHLView(store: appStore)
         case .products:
             ProductLabelsView(appStore: appStore, bluetooth: appStore.bluetooth)
         case .labels:
@@ -212,7 +222,7 @@ struct ContentView: View {
                 appStore.backupIfEnabled()
                 if let saved = appStore.loadShippingDraft() {
                     journey = saved
-                    if saved.task == .postage { appStore.selection = .postage }
+                    if saved.task == .postage && appStore.selection == .printer { appStore.selection = .postage }
                 }
                 hasLoadedDraft = true
             }

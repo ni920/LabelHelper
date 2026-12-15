@@ -38,6 +38,25 @@ und verarbeitet alle Versanddaten lokal auf dem Mac.
 - **Universal-2-App** für Apple Silicon und Intel-Macs
 - **Automatische Updates** über den integrierten Sparkle-Updater
 
+## Firmen und Druckprofile
+
+**Einstellungen → Firmen** verwaltet getrennte Arbeitsbereiche. Das erste Profil verwendet den vorhandenen Datenordner und die bisherigen Einstellungen. Weitere Firmen haben eigene Datenordner, Entwürfe, Produktkataloge, Druckaufträge, Briefmarken und Verläufe. Der Mac, die Bluetooth-Verbindung, die Browser-Erweiterung und die App-Updates werden gemeinsam genutzt. Die Trennung ist organisatorisch. Alle Profile sind für denselben macOS-Benutzer zugänglich.
+
+Oben in der Seitenleiste wechselst du die Firma. Kontrolliere beim Import die aktive Firma. Die Etsy-Shop-Bezeichnung dient zur Orientierung. Beim Browser-Import mit mehreren Firmen bestätigst du das Zielprofil. CSV-Dateien gehören zur aktiven Firma. Eine Etsy-API-Anmeldung ist noch nicht enthalten.
+
+**Profil exportieren** speichert eine unverschlüsselte `.labelprofile`-Datei mit Kontaktdaten, Layouts, Druckeinstellungen, lokalem Produktkatalog und gemerkten Zuordnungen. Bewahre sie privat auf. Ein Import legt eine neue Firma an. Kundendaten aus Aufträgen, Briefmarkenbestand, Verlauf, Schlüssel und die Freigabe für den DHL-Echtbetrieb werden nicht übertragen. Für Aufträge nutze die separate Datensicherung der jeweiligen Firma.
+
+Unter **Allgemein** dient der Absender als Standardhersteller. Ein bereits eingetragener Hersteller hat Vorrang. Mit **Absender verwenden** entfernst du eine abweichende Angabe. Der **Designer → Produktetikett** zeigt eine Beispielvorschau. Der Ausdruck `Keramik (\w+)` extrahiert aus „Keramik Tasse“ den Namen „Tasse“. Die Vorlage `ART-{NAME:3}-{VARIANTE:2}` ergibt mit der Variante „Blau“ den Vorschlag `ART-TAS-BL`. Prüfe neue Vorschläge vor der Übernahme auf Eindeutigkeit. Gemerkte Zuordnungen und der Katalog haben Vorrang.
+
+## DHL Private Shipping · experimentell
+
+1. Richte unter **Einstellungen → Firmen** pro Firma einen eigenen [DHL-Entwicklerzugang für Private Shipping](https://developer.dhl.com/api-reference/dhl-parcel-de-private-shipping-post-parcel-germany) ein. Schlüssel werden im macOS-Schlüsselbund nach Firma und Umgebung getrennt. Das Passwort für das DHL-Kundenkonto gehört nicht in das Schlüsselfeld.
+2. Beginne in der **Sandbox**. **DHL-Paket → Produkte laden** ruft den aktuellen Katalog ab. Der Testwarenkorb verwendet Beispieldaten. Für die Test-Bezahlseite gelten die Zugangsbedingungen von DHL.
+3. Im freigeschalteten **Echtbetrieb** wählst du im Versand eine Bestellung, prüfst beide Anschriften, die E-Mail-Adresse und ein einfaches deutsches Inlandsprodukt ohne Zusatzleistungen. Unterstützt sind deutsche Hausanschriften ohne Zusatzzeile. Nach Bestätigung übermittelt die App die Daten an DHL und wählt die Bestellung im Brief-Sammeldruck ab. Die endgültige Prüfung von Konto, Gewicht, Maßen und Preis sowie die Bezahlung erfolgen bei DHL im Browser.
+4. Öffne anschließend die bezahlte PDF-Datei in **DHL-Paket** oder rufe sie mit einer vorhandenen PAKID im Echtbetrieb ab. Vergleiche die Adresse vor dem Druck. Der Zahlungseingang wird nicht automatisch erfasst. Eine Warenkorbanfrage ist keine Kaufbestätigung. Vor einem erneuten Versuch bitte zuerst bei DHL prüfen, ob der Kauf bereits erfolgt ist.
+
+Für den PDF-Import brauchst du keinen API-Zugang. Die API-Integration wurde mit Beispieldaten getestet. Die Live-Freigabe und ein registrierter Zahlungs-Callback sind nicht Bestandteil der App.
+
 ## Installation
 
 **Voraussetzungen:** macOS 14 oder neuer, Bluetooth und ein MUNBYN RW403B.

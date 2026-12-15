@@ -12,12 +12,14 @@ struct SettingsView: View {
                 set: { appStore.settingsSection = $0 }
             )) {
                 Text("Allgemein").tag(AppStore.SettingsSection.general)
+                Text("Firmen").tag(AppStore.SettingsSection.companies)
                 Text("Drucker").tag(AppStore.SettingsSection.printer)
                 Text("Updates & Erweiterungen").tag(AppStore.SettingsSection.updates)
             }
             .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 540).padding()
             Divider()
             switch appStore.settingsSection {
+            case .companies: CompanySettings(store: appStore)
             case .general: GeneralSettingsView(appStore: appStore)
             case .printer: PrinterSettingsView(appStore: appStore)
             case .updates: UpdatesView()
@@ -38,7 +40,7 @@ private struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Absender für Briefetiketten") {
+            Section("Absender und Standardhersteller") {
                 TextField("Name oder Firma", text: $appStore.senderName)
                 TextField("Straße und Hausnummer", text: $appStore.senderStreet)
                 HStack {

@@ -192,9 +192,9 @@ cat >"$INFO_PLIST" <<PLIST
   <key>LSMultipleInstancesProhibited</key>
   <true/>
   <key>CFBundleShortVersionString</key>
-  <string>0.12.3</string>
+  <string>0.13.0</string>
   <key>CFBundleVersion</key>
-  <string>40</string>
+  <string>41</string>
   <key>LSMinimumSystemVersion</key>
   <string>$MIN_SYSTEM_VERSION</string>
   <key>NSPrincipalClass</key>

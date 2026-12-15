@@ -272,7 +272,42 @@ struct PrintLayoutTests {
         try require(ProductLabelOrder(orderID: "44444", packingNote: "").lines.isEmpty, "A missing line was fabricated")
     }
 
+    private static func checkProfilesAndDHL() throws {
+        let suite = "LabelTest." + UUID().uuidString
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set("Muster", forKey: "senderName")
+        prefs.set(6, forKey: "printSpeed")
+        prefs.set(true, forKey: "dhlLive")
+        prefs.set("secret", forKey: "dhlKey")
+        prefs.set("customer", forKey: "recipientName")
+        let data = try CompanyArchive.encode(name: "Firma", defaults: prefs, catalog: URL(fileURLWithPath: "/missing-test-catalog"))
+        let archive = try CompanyArchive(data: data)
+        try require(archive.settings["senderName"] as? String == "Muster" && archive.settings["printSpeed"] as? Int == 6 &&
+                    archive.settings.count == 2, "Company export included private state or lost configuration")
+        let rules = ProductTextRules(pattern: #"Keramik (\w+)"#, template: "ART-{NAME:3}-{VARIANTE:2}")
+        try require(rules.extract("Keramik Tasse in Blau") == "Tasse" && rules.extract("Glas") == nil, "Regex failed")
+        try require(rules.code(name: "Tasse", kind: "Blau", profile: nil) == "ART-TAS-BL", "Code template failed")
+        let address = try DHLAddress(name: "Test", line: "Beispielstraße 1-5", postalCode: "01234", city: "Bonn", country: "Deutschland")
+        try require(address.streetNumber == "1-5" && address.street == "Beispielstraße", "Street number was lost")
+        try require((try? DHLAddress(name: "Test", line: "Packstation 123", postalCode: "12345", city: "Ort", country: "DE")) == nil, "Unsupported address accepted")
+        let cart = DHLParcel(order: "LOCAL-ONLY", sender: address, receiver: address, email: "test@example.com", product: "TEST")
+        let client = DHLClient(live: false, key: "dummy")
+        let request = try client.request("shopping-carts/pre-paid", body: cart.body())
+        let body = String(decoding: request.httpBody!, as: UTF8.self)
+        try require(request.url?.host == "api-sandbox.dhl.com" && request.httpMethod == "POST" &&
+                    body.contains("ShipmentItem") && body.contains("01234") && !body.contains("LOCAL-ONLY") &&
+                    !body.contains("acceptAgb") && !body.contains("dummy"), "Unsafe DHL payload")
+        let list = try DHLClient.products(Data(#"{"products":{"T":{"attributes":{"displayName":{"text":"Test"}}}}}"#.utf8))
+        try require(list["T"] == "Test", "Catalog")
+        let entry = try DHLClient.checkout(Data(#"{"shoppingcart":{"download":{"entryUrl":"https://www.dhl.de/send-parcel"}}}"#.utf8))
+        try require(entry.host == "www.dhl.de", "DHL checkout")
+        try require((try? DHLClient.checkout(Data(#"{"shoppingcart":{"download":{"entryUrl":"https://dhl.de.invalid/cart"}}}"#.utf8))) == nil, "Non-DHL link")
+        print("Profile, designer and DHL fixture tests passed")
+    }
+
     private static func runTests() throws {
+        try checkProfilesAndDHL()
         let bitmap = LabelRaster(width: 9, height: 2, bytesPerRow: 2, bitmap: Data([0x81, 0x80, 0x40, 0]))
         let preview = LabelPreviewRenderer.image(from: bitmap)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
         guard let preview, let data = preview.dataProvider?.data else { throw TestFailure.assertion("No raster preview") }

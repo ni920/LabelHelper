@@ -17,6 +17,14 @@ struct PrinterSettingsView: View {
                             value: $appStore.continuousExtraFeedMM,
                             in: ContinuousLabelCutGuide.additionalFeedRangeMM, step: 2)
                     Text("Verlängert den Rand bei zu starkem Einzug der Endlosrolle.").font(.callout)
+                    DisclosureGroup("Papiervorschub prüfen") {
+                        let length = appStore.printedLabelFormat(.continuousLetter100x55).heightMM
+                        LabeledContent("Testetikett mit Schnittzugabe", value: "\(length.formatted()) mm")
+                        Text("Die Länge zwischen zwei aufeinanderfolgenden Schnittlinien messen. Bei zu kurzem Vorschub die Papierzugabe schrittweise erhöhen.")
+                            .font(.callout)
+                        Button("Ein Testetikett drucken", action: appStore.printTestLabel)
+                            .disabled(appStore.shippingBusy)
+                    }
                 }
             }
             Section("Briefmarken") {

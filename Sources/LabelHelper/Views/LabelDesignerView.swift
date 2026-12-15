@@ -63,7 +63,20 @@ struct LabelDesignerView: View {
         return appStore.printedLabelFormat(format).sizeDescription
     }
 
+    @State private var products = false
+
     var body: some View {
+        VStack {
+            Picker("Entwurf", selection: $products) {
+                Text("Brief & Porto").tag(false)
+                Text("Produktetikett").tag(true)
+            }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 360)
+            if products { ProductDesigner(store: appStore) }
+            else { shippingDesigner }
+        }
+    }
+
+    private var shippingDesigner: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 if input.combined.isEnabled {

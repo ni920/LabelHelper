@@ -87,3 +87,42 @@ struct ProductProfile: Codable {
         return .init(name: item.name, kind: variant.name, code: code(item, variant))
     }
 }
+
+/// Rules generate suggestions only. An unresolved order line still needs explicit confirmation.
+struct ProductTextRules {
+    let pattern: String
+    let template: String
+
+    func extract(_ title: String) -> String? {
+        guard !pattern.isEmpty else { return title }
+        guard pattern.utf8.count <= 256, title.utf8.count <= 1024,
+              let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let deadline = Date().addingTimeInterval(0.03)
+        var value: String?
+        regex.enumerateMatches(in: title, options: .reportProgress, range: NSRange(title.startIndex..., in: title)) { match, _, stop in
+            if Date() > deadline { stop.pointee = true; return }
+            guard let match else { return }
+            stop.pointee = true
+            let result = match.range(at: match.numberOfRanges > 1 ? 1 : 0)
+            if let range = Range(result, in: title) { value = String(title[range]).trimmingCharacters(in: .whitespaces) }
+        }
+        return value?.isEmpty == false ? value : nil
+    }
+
+    func code(name: String, kind: String, profile: ProductProfile?) -> String? {
+        guard !template.isEmpty else { return ProductLabelDraft(name: name, kind: kind).suggestedCode(using: profile) }
+        guard !name.isEmpty, template.count <= 100, template.contains("{NAME") else { return nil }
+        var result = template
+        for (key, value) in [("NAME", name), ("VARIANTE", kind)] {
+            let slug = value.folding(options: [.diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "de_DE"))
+                .uppercased().components(separatedBy: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789").inverted).joined()
+            if key == "NAME" && slug.isEmpty { return nil }
+            if template.contains("{" + key) && slug.isEmpty { return nil }
+            result = result.replacingOccurrences(of: "{\(key)}", with: slug)
+            for size in 1...40 where result.contains("{\(key):\(size)}") {
+                result = result.replacingOccurrences(of: "{\(key):\(size)}", with: String(slug.prefix(size)))
+            }
+        }
+        return ProductProfile.validCode(result) ? result : nil
+    }
+}

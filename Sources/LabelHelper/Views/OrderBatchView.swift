@@ -8,8 +8,8 @@ struct OrderBatchView: View {
     @ObservedObject var bluetooth: BluetoothPrinterService
     let openHistory: () -> Void
     @State private var search = ""
-    @SceneStorage("batchWithPostage") private var withPostage = true
-    @SceneStorage("batchPostageAmount") private var chosenAmount = ""
+    @AppStorage("batchWithPostage") private var withPostage = true
+    @AppStorage("batchPostageAmount") private var chosenAmount = ""
 
     var body: some View {
         let printed = appStore.printedOrderIDs
@@ -28,7 +28,7 @@ struct OrderBatchView: View {
                 } description: {
                     Text("Markiere Bestellungen bei Etsy und sende sie an Label Helper. Du kannst auch eine CSV öffnen oder einen einzelnen Brief vorbereiten.")
                 } actions: {
-                    Button("Etsy verbinden …") { appStore.openSettings(.setup) }
+                    Button("Etsy-CSV öffnen …") { appStore.requestFileImport(.etsyCSV) }
                 }
             } else {
                 HSplitView {
@@ -126,7 +126,12 @@ struct OrderBatchView: View {
                         Text("Packhinweis wird nur auf Endlosrolle gedruckt.").font(.callout).foregroundStyle(.secondary)
                     }
                 }
+                if !entry.submitted && !printed.contains(entry.orderID) {
+                    Button("DHL-Paket vorbereiten", systemImage: "shippingbox") { appStore.selection = .dhl }
+                        .disabled(appStore.shippingBusy)
+                }
                 if !entry.packingNote.isEmpty {
+                    OrderProductSummary(store: appStore, entry: entry)
                     Button("Produktetiketten öffnen") {
                         appStore.selection = .products
                     }.disabled(appStore.shippingBusy)
@@ -263,5 +268,28 @@ private struct BatchAddressEditor: View {
                 }
             })).labelsHidden()
         }
+    }
+}
+
+private struct OrderProductSummary: View {
+    let store: AppStore
+    let entry: BatchOrder
+    @State private var summary = ""
+
+    var body: some View {
+        Text(summary).font(.callout).foregroundStyle(.secondary)
+            .task(id: entry.packingNote) {
+                summary = ""
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                let order = ProductLabelOrder(orderID: entry.orderID, packingNote: entry.packingNote, profile: store.productProfile)
+                let rules = ProductLabelRules(defaults: store.defaults, profileName: store.productProfile?.name)
+                let positions = ProductLabelBatch.positions(order, corrections: rules.corrections(for: order))
+                let count = positions.compactMap { $0 }.reduce(0) { $0 + $1.quantity }
+                let missing = positions.filter { $0 == nil }.count
+                let maker = store.defaults.string(forKey: "productLabelManufacturer") ?? ""
+                let company = maker.isEmpty ? store.senderName : maker
+                let status = missing == 0 ? "\(count) Produktetiketten" : "\(missing) Positionen prüfen"
+                summary = status + " · " + (company.isEmpty ? "Hersteller fehlt" : company)
+            }
     }
 }

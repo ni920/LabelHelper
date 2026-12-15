@@ -38,7 +38,7 @@ final class AppStore: ObservableObject {
         case browserBatch([BrowserOrderPayload])
     }
 
-    enum SettingsSection { case general, printer, updates, setup }
+    enum SettingsSection { case general, companies, printer, updates, setup }
     @Published var selection: SidebarSelection = .printer {
         didSet { if selection == .products { refreshProductOrder() } }
     }
@@ -94,6 +94,11 @@ final class AppStore: ObservableObject {
 
     var draftOrderID: String? { activeBrowserOrder?.orderID ?? activeCSVOrderID }
 
+    var productRules: ProductTextRules {
+        ProductTextRules(pattern: defaults.string(forKey: "productNamePattern") ?? "",
+                         template: defaults.string(forKey: "typeCodePattern") ?? "")
+    }
+
     private func refreshProductOrder() {
         if let selectedBatchID {
             productLabelOrder = orderBatch.orders.first { $0.id == selectedBatchID }.map {
@@ -142,8 +147,8 @@ final class AppStore: ObservableObject {
             defaults.set(selectedShipmentKind.rawValue, forKey: Keys.selectedShipmentKind)
         }
     }
-    @Published var speed = 4
-    @Published var density = 8
+    @Published var speed = 4 { didSet { defaults.set(speed, forKey: "printSpeed") } }
+    @Published var density = 8 { didSet { defaults.set(density, forKey: "printDensity") } }
     @Published var labelStockMode: LabelStockMode {
         didSet { defaults.set(labelStockMode.rawValue, forKey: Keys.labelStockMode) }
     }
@@ -198,7 +203,7 @@ final class AppStore: ObservableObject {
     @Published private(set) var activeBrowserOrder: BrowserOrderPayload?
     @Published private(set) var activeCSVOrderID: String?
 
-    let bluetooth = BluetoothPrinterService()
+    let bluetooth: BluetoothPrinterService
     let orderBatch: OrderBatchStore
     var batchJobID: UUID?
     let jobs: PrintJobStore
@@ -216,7 +221,16 @@ final class AppStore: ObservableObject {
             self?.printJob(job, letterFlowID: flowID, completion: completion)
         }
     )
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
+    let companyID: String
+    @Published var dhlBusy = false
+    @Published var dhlLinks: [String: URL] = [:]
+    @Published var dhlCatalog: [String: String] = [:]
+    var canSwitchCompany: Bool {
+        !shippingBusy && !dhlBusy && fileImport == nil && pendingImports.isEmpty &&
+        !showBrowserOrderReview && !showEtsyImportReview && !showPrinterConnection &&
+        previewJob == nil && postagePreview == nil && letterFlowPreview == nil
+    }
     private var batchObservation: AnyCancellable?
     private var postageObservation: AnyCancellable?
 
@@ -238,9 +252,12 @@ final class AppStore: ObservableObject {
         static let continuousExtraFeedMM = "continuousExtraFeedMM"
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, companyID: String = "default",
+         location: ApplicationDataLocation? = nil, printer: BluetoothPrinterService? = nil) {
+        self.companyID = companyID
+        bluetooth = printer ?? BluetoothPrinterService()
         self.defaults = defaults
-        applicationDataLocation = ApplicationDataManager.prepareDefaultLocation()
+        applicationDataLocation = location ?? ApplicationDataManager.prepareDefaultLocation()
         let root = applicationDataLocation.rootURL
         orderBatch = OrderBatchStore(directory: root)
         jobs = PrintJobStore(directory: root)
@@ -262,8 +279,10 @@ final class AppStore: ObservableObject {
         let storedLetterFormatID = defaults.string(forKey: Keys.lastLetterFormatID)
             ?? defaults.string(forKey: Keys.selectedFormatID)
         letterFormatID = LabelFormat.normalizedLetterFormatID(storedLetterFormatID)
-        customWidthMM = defaults.object(forKey: Keys.customWidthMM) as? Double ?? 89
-        customHeightMM = defaults.object(forKey: Keys.customHeightMM) as? Double ?? 36
+        let width = defaults.double(forKey: Keys.customWidthMM)
+        let height = defaults.double(forKey: Keys.customHeightMM)
+        customWidthMM = (20...108).contains(width) ? width : 89
+        customHeightMM = (15...300).contains(height) ? height : 36
         senderName = defaults.string(forKey: Keys.senderName) ?? ""
         senderStreet = defaults.string(forKey: Keys.senderStreet) ?? ""
         senderPostalCode = defaults.string(forKey: Keys.senderPostalCode) ?? ""
@@ -275,7 +294,12 @@ final class AppStore: ObservableObject {
             .flatMap { try? JSONDecoder().decode(PostageStampPlacement.self, from: $0) } ?? .standard
         combinedLabel = defaults.data(forKey: Keys.combinedLabel)
             .flatMap { try? JSONDecoder().decode(CombinedLabelSettings.self, from: $0) } ?? .standard
-        continuousExtraFeedMM = defaults.double(forKey: Keys.continuousExtraFeedMM)
+        let feed = defaults.double(forKey: Keys.continuousExtraFeedMM)
+        continuousExtraFeedMM = ContinuousLabelCutGuide.additionalFeedRangeMM.contains(feed) ? feed : 0
+        let savedSpeed = defaults.integer(forKey: "printSpeed")
+        let savedDensity = defaults.integer(forKey: "printDensity")
+        speed = (1...8).contains(savedSpeed) ? savedSpeed : 4
+        density = (1...15).contains(savedDensity) ? savedDensity : 8
         reloadProductProfile()
         restoreProductBatchStatuses()
         lastMessage = applicationDataLocation.warning ?? (applicationDataLocation.migratedLegacyData
@@ -307,7 +331,7 @@ final class AppStore: ObservableObject {
     }
 
     var canManageApplicationData: Bool {
-        !shippingBusy
+        !shippingBusy && !dhlBusy
     }
 
     var selectedLabelFormat: LabelFormat {
@@ -459,7 +483,7 @@ final class AppStore: ObservableObject {
     }
 
     func presentNextImport() {
-        guard !pendingImports.isEmpty, !shippingBusy, fileImport == nil, !dismissingPreviewForImport,
+        guard !pendingImports.isEmpty, !shippingBusy, !dhlBusy, fileImport == nil, !dismissingPreviewForImport,
               !showBrowserOrderReview, !showEtsyImportReview, !showEtsyImportError else { return }
         if previewJob != nil || letterFlowPreview != nil || postagePreview != nil {
             dismissingPreviewForImport = true
@@ -840,6 +864,25 @@ final class AppStore: ObservableObject {
         parcelImportError = error.localizedDescription
     }
 
+    func previewDHLData(_ data: Data, title: String) throws {
+        guard let info = ParcelLabelParser.recognizeShippingLabel(data: data) else { throw DHLError.response }
+        let job = try cacheDHL(data, title: title)
+        recordImportedLabel(job, parcelInfo: info)
+        presentPrintPreview(job)
+    }
+
+    private func cacheDHL(_ data: Data, title: String) throws -> PrintJob {
+        let fingerprint = FileFingerprint.fingerprint(for: data)
+        let directory = applicationDataLocation.rootURL.appendingPathComponent("Paketlabel", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let cachedURL = directory.appendingPathComponent("\(fingerprint).pdf")
+        if !FileManager.default.fileExists(atPath: cachedURL.path) {
+            try data.write(to: cachedURL, options: .atomic)
+        }
+        return try jobs.enqueue(url: cachedURL, labelFormat: .shipping100x150,
+                                displayName: title, sourceFingerprint: "dhl:\(fingerprint)")
+    }
+
     func importDHLLabel(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -850,15 +893,7 @@ final class AppStore: ObservableObject {
                 parcelImportError = "DHL-Paketlabel nicht erkannt. Wähle die gekaufte Versandmarke als PDF."
                 return
             }
-            let fingerprint = FileFingerprint.fingerprint(for: data)
-            let directory = applicationDataLocation.rootURL.appendingPathComponent("Paketlabel", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let cachedURL = directory.appendingPathComponent("\(fingerprint).pdf")
-            if !FileManager.default.fileExists(atPath: cachedURL.path) {
-                try data.write(to: cachedURL, options: .atomic)
-            }
-            let job = try jobs.enqueue(url: cachedURL, labelFormat: .shipping100x150,
-                                       displayName: url.lastPathComponent, sourceFingerprint: "dhl:\(fingerprint)")
+            let job = try cacheDHL(data, title: url.lastPathComponent)
             recordImportedLabel(job, parcelInfo: info, linksCurrentOrder: selectedShipmentKind == .parcel)
             if selectedShipmentKind != .parcel { resetShippingDraft() }
             selectedShipmentKind = .parcel

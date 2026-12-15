@@ -29,6 +29,8 @@ swiftc -parse-as-library -sdk "$SDKROOT" \
   Sources/LabelHelper/Services/LabelPreviewRenderer.swift \
   Sources/LabelHelper/Services/PackingSlipWriter.swift \
   Sources/LabelHelper/Services/LabelRenderer.swift \
+  Sources/LabelHelper/Services/CompanyArchive.swift \
+  Sources/LabelHelper/Services/DHLPrivateShipping.swift \
   Sources/LabelHelper/Services/ProductProfile.swift \
   Sources/LabelHelper/Services/ProductLabelWriter.swift \
   Sources/LabelHelper/Stores/OrderBatchStore.swift \

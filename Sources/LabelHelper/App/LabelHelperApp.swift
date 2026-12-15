@@ -37,17 +37,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct LabelHelperApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var appStore = AppStore()
+    @StateObject private var companies = Companies()
+    private var appStore: AppStore { companies.store }
 
     var body: some Scene {
         Window("Label Helper", id: "main") {
             ContentView()
+                .defaultAppStorage(appStore.defaults)
+                .environmentObject(companies)
                 .environmentObject(appDelegate.updates)
                 .onAppear { appDelegate.store = appStore }
                 .environmentObject(appStore)
+                .id(appStore.companyID)
                 .frame(minWidth: 920, minHeight: 620)
                 .onOpenURL { url in
-                    if appStore.handleIncomingURL(url) { appDelegate.updates.observeTransfer(url) }
+                    if companies.receive(url) { appDelegate.updates.observeTransfer(url) }
                     NSApp.activate(ignoringOtherApps: true)
                     NSApp.windows.first(where: { $0.identifier?.rawValue == "main" })?.makeKeyAndOrderFront(nil)
                 }
