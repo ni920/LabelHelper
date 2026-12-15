@@ -271,7 +271,7 @@ private struct BatchAddressEditor: View {
             }.textFieldStyle(.roundedBorder).padding(.vertical, 6)
         } label: {
             Text(editing ? "Adresse bearbeiten" : order.recipient.singleLine)
-                .lineLimit(3).textSelection(.enabled)
+                .lineLimit(3)
         }
         .onAppear { editing = !order.addressReady }
     }

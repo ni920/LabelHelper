@@ -17,7 +17,7 @@ Wer eine eigene Rückleitung betreibt, kann sie unter **Erweitert** eintragen. D
 
 ## Für jede Firma
 
-1. Wähle die Firma in der Seitenleiste. Öffne **Einstellungen → Firmen → Etsy Open API → API-Zugang einrichten**.
+1. Wähle die Firma in der Seitenleiste. Öffne **Einstellungen → Etsy**.
 2. Trage Keystring und Shared Secret direkt in der App ein. Teile weder Schlüssel noch Rückleitungslinks.
 3. Klicke **Bei Etsy anmelden**. Kontrolliere das angemeldete Verkäuferkonto im Browser und erlaube den Lesezugriff auf Bestellungen.
 4. Öffne Label Helper über die Rückleitungsseite. Falls der Browser den Wechsel blockiert, wähle **Label Helper öffnen** oder **Link kopieren** und füge den Link in **Rückleitung mit Code** ein. Die Anmeldung gilt zehn Minuten. Bleibe bis zur Bestätigung in derselben Firma.

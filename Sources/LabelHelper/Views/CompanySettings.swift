@@ -45,24 +45,22 @@ struct CompanySettings: View {
                 if store.defaults.string(forKey: "etsyConnectedID") == nil {
                     TextField("Shop-Notiz (optional)", text: $shop)
                 }
-                Text("Absender und Hersteller legst du unter Allgemein fest. Bestellungen, Briefmarken und Verlauf sind je Firma getrennt.")
+                Text("Jede Firma hat eigene Bestellungen, Briefmarken und einen eigenen Verlauf.")
                     .foregroundStyle(.secondary).font(.callout)
             }
-            Section("Weitere Firma") {
+            Section("Firma hinzufügen") {
                 HStack {
                     TextField("Firmenname", text: $newName)
                     Button("Firma anlegen") { companies.save(newName, create: true) }
                         .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                HStack {
-                    Button("Profil exportieren …", action: exportProfile)
-                    Button("Als neue Firma importieren …", action: importProfile)
-                }
+                Button("Profil als neue Firma importieren …", action: importProfile)
+            }
+            Section("Aktives Profil exportieren") {
+                Button("Profil exportieren …", action: exportProfile)
                 Text("Enthält Absender, Kontaktdaten, Layouts, Druckeinstellungen und Produktregeln. Zugangsdaten, Bestellungen und Porto bleiben auf diesem Mac.")
                     .foregroundStyle(.secondary).font(.callout)
             }
-            EtsySettings(store: store)
-            DHLSettings(store: store)
         }
         .disabled(!store.canSwitchCompany)
         .formStyle(.grouped)

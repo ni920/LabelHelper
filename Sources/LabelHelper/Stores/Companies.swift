@@ -49,7 +49,11 @@ final class Companies: ObservableObject {
         do {
             let (prefs, location) = try context(id)
             let next = AppStore(defaults: prefs, companyID: id, location: location, printer: store.bluetooth)
-            if settings { next.openSettings(.companies) }
+            if settings {
+                next.openSettings(.companies)
+            } else if store.selection == .settings {
+                next.openSettings(store.settingsSection)
+            }
             registry.set(id, forKey: "currentCompany")
             store = next
         } catch { self.error = error.localizedDescription }

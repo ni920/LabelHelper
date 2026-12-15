@@ -20,7 +20,7 @@ struct BrowserExtensionSetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Etsy mit Label Helper verbinden").font(.title2.weight(.semibold))
+            Text("Browser-Erweiterung einrichten").font(.title2.weight(.semibold))
             Picker("Vorgang", selection: $mode) {
                 Text("Erstinstallation").tag(SetupMode.install)
                 Text("Aktualisieren").tag(SetupMode.update)

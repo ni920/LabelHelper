@@ -39,6 +39,7 @@ enum SidebarSelection: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @EnvironmentObject private var appStore: AppStore
     @EnvironmentObject private var companies: Companies
+    @State private var columns: NavigationSplitViewVisibility = .automatic
     @State private var journey = ShippingRoute()
     @State private var presentsDraft = false
     @State private var hasLoadedDraft = false
@@ -63,10 +64,17 @@ struct ContentView: View {
     }
 
     private var navigation: some View {
-        NavigationSplitView {
-            sidebar
+        NavigationSplitView(columnVisibility: $columns) {
+            if appStore.selection == .settings {
+                SettingsSidebar()
+            } else {
+                sidebar
+            }
         } detail: {
-            detail
+            detail.disclosureGroupStyle(FullRowDisclosureStyle())
+        }
+        .onChange(of: appStore.selection) { _, selection in
+            if selection == .settings { columns = .all }
         }
     }
 
@@ -110,6 +118,18 @@ struct ContentView: View {
             LabelDesignerView(appStore: appStore).padding().navigationTitle("Designer")
         case .settings:
             SettingsView()
+                .toolbar {
+                    ToolbarItem(placement: .navigation) {
+                        Button {
+                            appStore.selection = appStore.settingsOrigin
+                        } label: {
+                            Label("Zurück", systemImage: "chevron.backward")
+                                .labelStyle(.titleAndIcon)
+                        }
+                        .help("Zurück zu \(appStore.settingsOrigin.title)")
+                        .keyboardShortcut("[", modifiers: .command)
+                    }
+                }
         case .dhl: DHLView(store: appStore)
         case .products:
             ProductLabelsView(appStore: appStore, bluetooth: appStore.bluetooth)
@@ -284,7 +304,7 @@ struct ContentView: View {
         let selected = appStore.selection == item
         return Button {
             if item == .printer { presentsDraft = false }
-            if item == .settings && appStore.settingsSection == .setup { appStore.settingsSection = .updates }
+            if item == .settings && appStore.settingsSection == .setup { appStore.settingsSection = .extensions }
             appStore.selection = item
         } label: {
             HStack {

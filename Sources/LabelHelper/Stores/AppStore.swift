@@ -38,9 +38,15 @@ final class AppStore: ObservableObject {
         case browserBatch([BrowserOrderPayload])
     }
 
-    enum SettingsSection { case general, companies, printer, updates, setup }
+    enum SettingsSection: String, CaseIterable {
+        case general, companies, catalog, etsy, dhl, printer, paper, stamps, updates, extensions, data, setup
+    }
+    private(set) var settingsOrigin: SidebarSelection = .printer
     @Published var selection: SidebarSelection = .printer {
-        didSet { if selection == .products { refreshProductOrder() } }
+        didSet {
+            if selection == .settings && oldValue != .settings { settingsOrigin = oldValue }
+            if selection == .products { refreshProductOrder() }
+        }
     }
     @Published var settingsSection: SettingsSection = .general
 

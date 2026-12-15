@@ -85,7 +85,7 @@ struct DHLView: View {
                     Label(companies.current, systemImage: "building.2")
                     Spacer()
                     Text(live ? "Echtbetrieb" : "Sandbox · Testdaten").foregroundStyle(live ? Color.orange : .secondary)
-                    Button("Zugang einrichten") { store.openSettings(.companies) }
+                    Button("Zugang einrichten") { store.openSettings(.dhl) }
                 }
                 if !live { Text("In der Sandbox werden nur fiktive Adressen verwendet. Testetiketten sind nicht für den Versand gültig.") }
                 if live {
@@ -105,7 +105,7 @@ struct DHLView: View {
                     LabeledContent("Von", value: parcel.sender.summary)
                     LabeledContent("An", value: parcel.receiver.summary)
                 } else {
-                    Text("Bitte Absender unter Allgemein hinterlegen und im Versand eine deutsche Hausanschrift ohne Adresszusatz auswählen.")
+                    Text("Bitte unter Einstellungen → Absender die Adresse hinterlegen und im Versand eine deutsche Hausanschrift ohne Adresszusatz auswählen.")
                     Button("Zum Versand") { store.showShippingHome() }
                 }
                 HStack {

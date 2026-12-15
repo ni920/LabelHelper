@@ -6,28 +6,30 @@ struct SettingsView: View {
     @EnvironmentObject private var appStore: AppStore
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Einstellungen", selection: Binding(
-                get: { appStore.settingsSection == .setup ? .updates : appStore.settingsSection },
-                set: { appStore.settingsSection = $0 }
-            )) {
-                Text("Allgemein").tag(AppStore.SettingsSection.general)
-                Text("Firmen").tag(AppStore.SettingsSection.companies)
-                Text("Drucker").tag(AppStore.SettingsSection.printer)
-                Text("Updates & Erweiterungen").tag(AppStore.SettingsSection.updates)
+        page
+            .id(appStore.settingsSection)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationTitle(appStore.settingsSection.title)
+    }
+
+    @ViewBuilder private var page: some View {
+        switch appStore.settingsSection {
+        case .companies: CompanySettings(store: appStore)
+        case .general, .catalog, .data: GeneralSettingsView(appStore: appStore)
+        case .printer, .paper, .stamps: PrinterSettingsView(appStore: appStore)
+        case .etsy, .dhl:
+            Form {
+                if appStore.settingsSection == .etsy {
+                    EtsySettings(store: appStore)
+                } else {
+                    DHLSettings(store: appStore)
+                }
             }
-            .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 540).padding()
-            Divider()
-            switch appStore.settingsSection {
-            case .companies: CompanySettings(store: appStore)
-            case .general: GeneralSettingsView(appStore: appStore)
-            case .printer: PrinterSettingsView(appStore: appStore)
-            case .updates: UpdatesView()
-            case .setup: BrowserExtensionSetupView { appStore.settingsSection = .updates }
-            }
+            .disabled(!appStore.canSwitchCompany)
+            .formStyle(.grouped)
+        case .updates, .extensions: UpdatesView()
+        case .setup: BrowserExtensionSetupView { appStore.settingsSection = .extensions }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle("Einstellungen")
     }
 }
 
@@ -40,64 +42,70 @@ private struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Absender und Standardhersteller") {
-                TextField("Name oder Firma", text: $appStore.senderName)
-                TextField("Straße und Hausnummer", text: $appStore.senderStreet)
-                HStack {
-                    TextField("PLZ", text: $appStore.senderPostalCode)
-                        .frame(width: 90)
-                    TextField("Ort", text: $appStore.senderCity)
-                }
-                TextField("Land", text: $appStore.senderCountry)
-            }
-            Section("Produktetiketten") {
-                Toggle("Lokales Produktprofil verwenden", isOn: $appStore.productProfileEnabled)
-                if let profile = appStore.productProfile {
-                    LabeledContent(profile.name, value: "\(profile.products.count) Produkte · \(profile.variants.count) Varianten")
-                } else if let error = appStore.productProfileError {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                } else {
-                    Text("Freie Eingabe und gemerkte Zuordnungen. Für einen eigenen Katalog lege Produktprofil.json im Datenordner ab.")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                HStack {
-                    Button("Profilordner öffnen") { NSWorkspace.shared.open(appStore.applicationDataLocation.rootURL) }
-                    Button("Neu laden", action: appStore.reloadProductProfile).disabled(!appStore.productProfileEnabled)
-                }
-            }
-            Section("Daten") {
-                Toggle("Beim Start einmal täglich lokal sichern", isOn: $automaticBackup)
-                    .disabled(!appStore.canManageApplicationData)
-                    .onChange(of: automaticBackup) { _, enabled in if enabled { appStore.backupIfEnabled() } }
-                if automaticBackup {
-                    Button("Automatische Sicherungen anzeigen") {
-                        NSWorkspace.shared.open(ApplicationDataManager.automaticBackupDirectory(for: appStore.applicationDataLocation.rootURL))
-                    }
-                    Text("Die letzten sieben Sicherungen bleiben auf diesem Mac. Sie enthalten auch Adressen und Briefmarken.").font(.callout)
-                    if let error = appStore.backupError { Text(error).foregroundStyle(.red) }
-                }
-                VStack(alignment: .leading, spacing: 8) {
+            if appStore.settingsSection == .general {
+                Section("Absender und Standardhersteller") {
+                    TextField("Name oder Firma", text: $appStore.senderName)
+                    TextField("Straße und Hausnummer", text: $appStore.senderStreet)
                     HStack {
-                        Button("Datenordner anzeigen", action: revealDataDirectory)
-                        Button("Datensicherung erstellen …", action: createBackup)
+                        TextField("PLZ", text: $appStore.senderPostalCode)
+                            .frame(width: 90)
+                        TextField("Ort", text: $appStore.senderCity)
                     }
-                    Button("Datensicherung wiederherstellen …", action: chooseBackupToRestore)
+                    TextField("Land", text: $appStore.senderCountry)
                 }
-                .disabled(!appStore.canManageApplicationData)
-                if !appStore.canManageApplicationData {
-                    Label("Datensicherungen sind während eines Druckablaufs gesperrt.", systemImage: "printer")
-                        .font(.callout)
+            }
+            if appStore.settingsSection == .catalog {
+                Section("Produktetiketten") {
+                    Toggle("Lokales Produktprofil verwenden", isOn: $appStore.productProfileEnabled)
+                    if let profile = appStore.productProfile {
+                        LabeledContent(profile.name, value: "\(profile.products.count) Produkte · \(profile.variants.count) Varianten")
+                    } else if let error = appStore.productProfileError {
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    } else {
+                        Text("Freie Eingabe und gemerkte Zuordnungen. Für einen eigenen Katalog lege Produktprofil.json im Datenordner ab.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Button("Profilordner öffnen") { NSWorkspace.shared.open(appStore.applicationDataLocation.rootURL) }
+                        Button("Neu laden", action: appStore.reloadProductProfile).disabled(!appStore.productProfileEnabled)
+                    }
                 }
-                if let dataStatus {
-                    Label(dataStatus, systemImage: "checkmark.circle")
-                        .font(.callout)
-                        .textSelection(.enabled)
-                }
-                if let dataError {
-                    Label(dataError, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                        .textSelection(.enabled)
+            }
+            if appStore.settingsSection == .data {
+                Section("Daten") {
+                    Toggle("Beim Start einmal täglich lokal sichern", isOn: $automaticBackup)
+                        .disabled(!appStore.canManageApplicationData)
+                        .onChange(of: automaticBackup) { _, enabled in if enabled { appStore.backupIfEnabled() } }
+                    if automaticBackup {
+                        Button("Automatische Sicherungen anzeigen") {
+                            NSWorkspace.shared.open(ApplicationDataManager.automaticBackupDirectory(for: appStore.applicationDataLocation.rootURL))
+                        }
+                        Text("Die letzten sieben Sicherungen bleiben auf diesem Mac. Sie enthalten auch Adressen und Briefmarken.").font(.callout)
+                        if let error = appStore.backupError { Text(error).foregroundStyle(.red) }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Button("Datenordner anzeigen", action: revealDataDirectory)
+                            Button("Datensicherung erstellen …", action: createBackup)
+                        }
+                        Button("Datensicherung wiederherstellen …", action: chooseBackupToRestore)
+                    }
+                    .disabled(!appStore.canManageApplicationData)
+                    if !appStore.canManageApplicationData {
+                        Label("Datensicherungen sind während eines Druckablaufs gesperrt.", systemImage: "printer")
+                            .font(.callout)
+                    }
+                    if let dataStatus {
+                        Label(dataStatus, systemImage: "checkmark.circle")
+                            .font(.callout)
+                            .textSelection(.enabled)
+                    }
+                    if let dataError {
+                        Label(dataError, systemImage: "exclamationmark.triangle")
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                    }
                 }
             }
         }

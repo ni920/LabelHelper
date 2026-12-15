@@ -40,17 +40,19 @@ und verarbeitet alle Versanddaten lokal auf dem Mac.
 
 ## Firmen und Druckprofile
 
-**Einstellungen → Firmen** verwaltet getrennte Arbeitsbereiche. Das erste Profil verwendet den vorhandenen Datenordner und die bisherigen Einstellungen. Weitere Firmen haben eigene Datenordner, Entwürfe, Produktkataloge, Druckaufträge, Briefmarken und Verläufe. Der Mac, die Bluetooth-Verbindung, die Browser-Erweiterung und die App-Updates werden gemeinsam genutzt. Die Trennung ist organisatorisch. Alle Profile sind für denselben macOS-Benutzer zugänglich.
+Über **Einstellungen** in der Seitenleiste oder **⌘,** öffnest du die Einstellungen im Hauptfenster. Du kannst nach Begriffen wie „Kalibrierung“ oder „Backup“ suchen. Mit der Eingabetaste öffnest du den ersten Treffer. **Zurück** führt zur vorherigen Ansicht.
 
-Oben in der Seitenleiste wechselst du die Firma. Kontrolliere beim Import die aktive Firma. Die Etsy-Shop-Bezeichnung dient zur Orientierung. Beim Browser-Import mit mehreren Firmen bestätigst du das Zielprofil. CSV-Dateien gehören zur aktiven Firma. Du kannst pro Firma einen eigenen Etsy-Shop über die [Etsy Open API](docs/etsy/README.md) verbinden. Der Zugriff ist auf das Lesen von Bestellungen beschränkt.
+Unter **Einstellungen → Firmen & Profile** verwaltest du getrennte Arbeitsbereiche. Das erste Profil verwendet den vorhandenen Datenordner und die bisherigen Einstellungen. Weitere Firmen haben eigene Datenordner, Entwürfe, Produktkataloge, Druckaufträge, Briefmarken und Verläufe. Der Mac, die Bluetooth-Verbindung, die Browser-Erweiterung und die App-Updates werden gemeinsam genutzt. Die Trennung ist organisatorisch. Alle Profile sind für denselben macOS-Benutzer zugänglich.
+
+Oben in der Seitenleiste wechselst du die Firma. Kontrolliere beim Import die aktive Firma. Die Etsy-Shop-Bezeichnung dient zur Orientierung. Beim Browser-Import mit mehreren Firmen bestätigst du das Zielprofil. CSV-Dateien gehören zur aktiven Firma. Unter **Einstellungen → Etsy** kannst du pro Firma einen eigenen Etsy-Shop über die [Etsy Open API](docs/etsy/README.md) verbinden. Der Zugriff ist auf das Lesen von Bestellungen beschränkt.
 
 **Profil exportieren** speichert eine unverschlüsselte `.labelprofile`-Datei mit Kontaktdaten, Layouts, Druckeinstellungen, lokalem Produktkatalog und gemerkten Zuordnungen. Bewahre sie privat auf. Ein Import legt eine neue Firma an. Kundendaten aus Aufträgen, Briefmarkenbestand, Verlauf, Schlüssel und die Freigabe für den DHL-Echtbetrieb werden nicht übertragen. Für Aufträge nutze die separate Datensicherung der jeweiligen Firma.
 
-Unter **Allgemein** dient der Absender als Standardhersteller. Ein bereits eingetragener Hersteller hat Vorrang. Mit **Absender verwenden** entfernst du eine abweichende Angabe. Der **Designer → Produktetikett** zeigt eine Beispielvorschau. Der Ausdruck `Keramik (\w+)` extrahiert aus „Keramik Tasse“ den Namen „Tasse“. Die Vorlage `ART-{NAME:3}-{VARIANTE:2}` ergibt mit der Variante „Blau“ den Vorschlag `ART-TAS-BL`. Prüfe neue Vorschläge vor der Übernahme auf Eindeutigkeit. Gemerkte Zuordnungen und der Katalog haben Vorrang.
+Der unter **Einstellungen → Absender** gespeicherte Absender dient als Standardhersteller. Ein bereits eingetragener Hersteller hat Vorrang. Mit **Absender verwenden** entfernst du eine abweichende Angabe. Der **Designer → Produktetikett** zeigt eine Beispielvorschau. Der Ausdruck `Keramik (\w+)` extrahiert aus „Keramik Tasse“ den Namen „Tasse“. Die Vorlage `ART-{NAME:3}-{VARIANTE:2}` ergibt mit der Variante „Blau“ den Vorschlag `ART-TAS-BL`. Prüfe neue Vorschläge vor der Übernahme auf Eindeutigkeit. Gemerkte Zuordnungen und der Katalog haben Vorrang.
 
 ## DHL Private Shipping · experimentell
 
-1. Richte unter **Einstellungen → Firmen** pro Firma einen eigenen [DHL-Entwicklerzugang für Private Shipping](https://developer.dhl.com/api-reference/dhl-parcel-de-private-shipping-post-parcel-germany) ein. Schlüssel werden im macOS-Schlüsselbund nach Firma und Umgebung getrennt. Das Passwort für das DHL-Kundenkonto gehört nicht in das Schlüsselfeld.
+1. Richte unter **Einstellungen → DHL** pro Firma einen eigenen [DHL-Entwicklerzugang für Private Shipping](https://developer.dhl.com/api-reference/dhl-parcel-de-private-shipping-post-parcel-germany) ein. Schlüssel werden im macOS-Schlüsselbund nach Firma und Umgebung getrennt. Das Passwort für das DHL-Kundenkonto gehört nicht in das Schlüsselfeld.
 2. Beginne in der **Sandbox**. **DHL-Paket → Produkte laden** ruft den aktuellen Katalog ab. Der Testwarenkorb verwendet Beispieldaten. Für die Test-Bezahlseite gelten die Zugangsbedingungen von DHL.
 3. Im freigeschalteten **Echtbetrieb** wählst du im Versand eine Bestellung, prüfst beide Anschriften, die E-Mail-Adresse und ein einfaches deutsches Inlandsprodukt ohne Zusatzleistungen. Unterstützt sind deutsche Hausanschriften ohne Zusatzzeile. Nach Bestätigung übermittelt die App die Daten an DHL und wählt die Bestellung im Brief-Sammeldruck ab. Die endgültige Prüfung von Konto, Gewicht, Maßen und Preis sowie die Bezahlung erfolgen bei DHL im Browser.
 4. Öffne anschließend die bezahlte PDF-Datei in **DHL-Paket** oder rufe sie mit einer vorhandenen PAKID im Echtbetrieb ab. Vergleiche die Adresse vor dem Druck. Der Zahlungseingang wird nicht automatisch erfasst. Eine Warenkorbanfrage ist keine Kaufbestätigung. Vor einem erneuten Versuch bitte zuerst bei DHL prüfen, ob der Kauf bereits erfolgt ist.
@@ -87,12 +89,12 @@ Apple beschreibt den Vorgang unter
 
 ### Updates und Deinstallation
 
-Unter **Einstellungen → Updates & Erweiterungen** siehst du die installierten Versionen, die letzte erfolgreiche Suche und das Prüfprotokoll. Standardmäßig sucht Label Helper beim Start und anschließend alle vier Stunden nach neuen Versionen. Sparkle lädt sie im Hintergrund und installiert sie beim Beenden mit ⌘Q. Das Schließen des Fensters lässt die App weiterlaufen. Während eines laufenden Drucks ist das Beenden gesperrt. **Label Helper → Nach Updates suchen …** startet eine manuelle Prüfung.
+Unter **Einstellungen → Updates** siehst du die installierte App-Version, die letzte erfolgreiche Suche und das Prüfprotokoll. Standardmäßig sucht Label Helper beim Start und anschließend alle vier Stunden nach neuen Versionen. Sparkle lädt sie im Hintergrund und installiert sie beim Beenden mit ⌘Q. Das Schließen des Fensters lässt die App weiterlaufen. Während eines laufenden Drucks ist das Beenden gesperrt. **Label Helper → Nach Updates suchen …** startet eine manuelle Prüfung.
 Falls ein manuelles Update nötig ist, die neue App einfach über die vorhandene
 Version im Programme-Ordner kopieren. Einstellungen, Briefmarkenbestand und
 Druckhistorie bleiben erhalten.
 
-Unter **Label Helper → Einstellungen → Allgemein → Daten** lässt sich der
+Unter **Label Helper → Einstellungen → Datensicherung** lässt sich der
 vollständige lokale Datenbestand sichern und wiederherstellen. Vor jeder
 Wiederherstellung legt Label Helper automatisch eine zusätzliche
 Sicherheitskopie des aktuellen Stands an und beendet sich anschließend.
@@ -149,7 +151,7 @@ Im **Designer → Produktetikett** kannst du Felder verschieben und die Schriftg
 
 Ohne aktiven Katalog kannst du dort **Regex-Treffer automatisch für den Druck übernehmen** einschalten. Dazu müssen Regex und Typcode-Vorlage ausgefüllt sein. Bei unterschiedlichen erkannten Produkten mit demselben generierten Code in einer Bestellung ist eine Prüfung erforderlich. Die App startet den Druck erst auf Klick.
 
-Unter **Einstellungen → Drucker → Papiervorschub prüfen** kannst du bei Endlosrollen zwei Testetiketten mit identischen Einstellungen ausgeben. Miss den Abstand der gestrichelten Schnittlinien und trage ihn in Millimetern ein. Der Vorschlag passt die Papierzugabe an. Prüfe das Ergebnis mit zwei weiteren Testetiketten. Die App skaliert das Druckbild dabei nicht.
+Unter **Einstellungen → Papier & Format → Papiervorschub prüfen** kannst du bei Endlosrollen zwei Testetiketten mit identischen Einstellungen ausgeben. Miss den Abstand der gestrichelten Schnittlinien und trage ihn in Millimetern ein. Der Vorschlag passt die Papierzugabe an. Prüfe das Ergebnis mit zwei weiteren Testetiketten. Die App skaliert das Druckbild dabei nicht.
 
 Fehlen Artikeldaten, öffne die Bestelldetails in Etsy und übernimm sie erneut.
 Eine reine Adressdatei liefert keine Produkte. Unklare Mengen musst du bestätigen.
@@ -160,7 +162,7 @@ Druck erfordert eine Freigabe. Porto und Versandetiketten bleiben separat.
 
 ### Optionales Produktprofil
 
-Unter **Einstellungen → Allgemein → Produktetiketten** öffnest du den Profilordner. Speichere dort eine `Produktprofil.json` und klicke **Neu laden**. Ohne Datei funktioniert die App mit freien Eingaben. Beispiel für einen lokalen Katalog
+Unter **Einstellungen → Produktkatalog** öffnest du den Profilordner. Speichere dort eine `Produktprofil.json` und klicke **Neu laden**. Ohne Datei funktioniert die App mit freien Eingaben. Beispiel für einen lokalen Katalog
 
 ```json
 {"name":"Keramik","prefix":"ART","products":[{"name":"Tasse","code":"TAS"}],
@@ -230,7 +232,7 @@ senden**. Die Erweiterung übergibt Bestellnummer, Empfängeradresse und verfüg
 1. **Label Helper.app** aus `LabelHelper-universal.zip` nach **Programme** ziehen
    und öffnen. Nutze das [aktuelle Release](https://github.com/ni920/LabelHelper/releases/latest).
 2. **Hilfe → Browser-Erweiterung einrichten …** wählen. Derselbe Einstieg steht
-   unter **Einstellungen → Updates & Erweiterungen → Browser einrichten …** zur Verfügung.
+   unter **Einstellungen → Erweiterungen → Browser einrichten …** zur Verfügung.
 3. **Chrome** oder **Safari** wählen. Die Hilfe führt durch fünf einzelne Schritte:
    Dateien vorbereiten, Browser vorbereiten, Erweiterung hinzufügen, Etsy-Zugriff
    erlauben und eine Bestellung übernehmen.
@@ -266,7 +268,7 @@ Safari-Neustart erneut die Entwicklerfreigabe.
 
 Die [Schritt-für-Schritt-Anleitung](BrowserExtension/README.md) beschreibt Chrome,
 Safari, die manuelle ZIP-Installation, Updates und typische Fehler getrennt.
-Seit 0.12.0 aktualisiert die App den eingerichteten Erweiterungsordner beim Start. In Chrome ist beim Wechsel von einer Version vor 0.8.0 einmal **Neu laden** unter `chrome://extensions/` nötig. Danach prüft die Erweiterung beim Öffnen und Aktivieren einer Etsy-Bestellseite, ob eine neuere lokale Version vorliegt. Eine geöffnete Seite aktualisierst du nach dem Wechsel selbst mit ⌘R. In Safari musst du die temporäre Erweiterung erneut hinzufügen. Die Anzeige unter **Einstellungen → Updates & Erweiterungen** bezieht sich auf die letzte erfolgreiche Übergabe aus dem jeweiligen Browser.
+Seit 0.12.0 aktualisiert die App den eingerichteten Erweiterungsordner beim Start. In Chrome ist beim Wechsel von einer Version vor 0.8.0 einmal **Neu laden** unter `chrome://extensions/` nötig. Danach prüft die Erweiterung beim Öffnen und Aktivieren einer Etsy-Bestellseite, ob eine neuere lokale Version vorliegt. Eine geöffnete Seite aktualisierst du nach dem Wechsel selbst mit ⌘R. In Safari musst du die temporäre Erweiterung erneut hinzufügen. Die Anzeige unter **Einstellungen → Erweiterungen** bezieht sich auf die letzte erfolgreiche Übergabe aus dem jeweiligen Browser.
 
 ## Fehlerbehebung## Fehlerbehebung
 

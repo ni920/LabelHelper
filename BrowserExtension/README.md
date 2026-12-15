@@ -25,7 +25,7 @@ Markiere auf der Etsy-Bestellseite die gewünschten Bestellungen. Der Button der
    installieren: `LabelHelper-universal.zip` entpacken und **Label Helper.app**
    nach **Programme** ziehen. **Source code** ist dafür nicht nötig.
 2. Oben in der Menüleiste **Hilfe → Browser-Erweiterung einrichten …** wählen.
-   Du findest denselben Einstieg unter **Einstellungen → Updates & Erweiterungen → Browser einrichten …**.
+   Du findest denselben Einstieg unter **Einstellungen → Erweiterungen → Browser einrichten …**.
 3. **Chrome** oder **Safari** wählen. Die Hilfe zeigt immer nur den aktuellen
    Schritt. Mit **Zurück** kannst du ihn wiederholen.
 4. **Dateien vorbereiten** anklicken. Die App legt die mitgelieferte Erweiterung
@@ -154,7 +154,7 @@ Die Druck-App **Label Helper** wird zusätzlich benötigt.
 
 ## Aktualisieren
 
-- **Über die App eingerichtet:** Label Helper ab 0.12.0 aktualisiert den vorbereiteten Ordner beim Start automatisch. In Chrome bei Versionen vor 0.8.0 oder bei Problemen einmal unter `chrome://extensions/` auf **Neu laden** klicken. Bei aktivem Entwicklermodus lädt sich die Erweiterung ab 0.8.0 beim nächsten Öffnen oder Aktivieren der Etsy-Bestellseite selbst neu, wenn eine neuere lokale Version vorliegt. Aktualisiere anschließend die Etsy-Seite (⌘R). In Safari die temporäre Erweiterung erneut hinzufügen. Unter **Einstellungen → Updates & Erweiterungen** zeigt Label Helper die beim letzten Import gemeldete Version je Browser an.
+- **Über die App eingerichtet:** Label Helper ab 0.12.0 aktualisiert den vorbereiteten Ordner beim Start automatisch. In Chrome bei Versionen vor 0.8.0 oder bei Problemen einmal unter `chrome://extensions/` auf **Neu laden** klicken. Bei aktivem Entwicklermodus lädt sich die Erweiterung ab 0.8.0 beim nächsten Öffnen oder Aktivieren der Etsy-Bestellseite selbst neu, wenn eine neuere lokale Version vorliegt. Aktualisiere anschließend die Etsy-Seite (⌘R). In Safari die temporäre Erweiterung erneut hinzufügen. Unter **Einstellungen → Erweiterungen** zeigt Label Helper die beim letzten Import gemeldete Version je Browser an.
 - **Manuell eingerichtet:** Den Inhalt des bisherigen Erweiterungsordners durch
   die neue Version ersetzen und im Browser wie oben neu laden.
 - Falls du vorher einen anderen Ordner verwendet hast: Die alte Erweiterung

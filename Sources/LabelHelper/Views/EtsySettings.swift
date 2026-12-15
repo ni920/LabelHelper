@@ -66,7 +66,6 @@ struct EtsySettings: View {
     @State private var copied = false
     private var redirect: String { useCustomRedirect ? customRedirect : EtsyLogin.centralCallback }
     @State private var callback = ""
-    @State private var setup = false
     @State private var disconnect = false
 
     var body: some View {
@@ -119,7 +118,7 @@ struct EtsySettings: View {
                     Button("Abbrechen") { store.etsyLogin = nil; callback = ""; store.etsyMessage = "" }
                 }
             } else {
-                DisclosureGroup("API-Zugang einrichten", isExpanded: $setup) {
+                Group {
                     Link("Eigene Etsy-App verwalten", destination: URL(string: "https://www.etsy.com/developers/your-apps")!)
                     Text("Diese Callback-URL einmal in deiner Etsy-App registrieren. Sie gilt für alle Firmen mit demselben Keystring.")
                         .font(.callout).foregroundStyle(.secondary)

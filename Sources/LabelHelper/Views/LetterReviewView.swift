@@ -156,7 +156,7 @@ struct LetterReviewView: View {
                 LabelPaperCanvas(image: nil, placeholder: previewPlaceholder).frame(height: 260)
             }
 
-            if renderError != nil { Button { appStore.openSettings(.printer) } label: { Text("Etikettenformat prüfen …") } }
+            if renderError != nil { Button { appStore.openSettings(.paper) } label: { Text("Etikettenformat prüfen …") } }
             if settings.needsStamp {
                 PostageMaterialRequirement(appStore: appStore, bluetooth: bluetooth)
             }
