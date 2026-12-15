@@ -99,13 +99,19 @@ final class AppStore: ObservableObject {
                          template: defaults.string(forKey: "typeCodePattern") ?? "")
     }
 
+    func productOrder(id: String, note: String) -> ProductLabelOrder {
+        let automatic = defaults.bool(forKey: "autoProductRules") && productProfileError == nil
+        return ProductLabelOrder(orderID: id, packingNote: note, profile: productProfile,
+                                 automaticRules: automatic ? productRules : nil)
+    }
+
     private func refreshProductOrder() {
         if let selectedBatchID {
             productLabelOrder = orderBatch.orders.first { $0.id == selectedBatchID }.map {
-                ProductLabelOrder(orderID: $0.orderID, packingNote: $0.packingNote, profile: productProfile)
+                productOrder(id: $0.orderID, note: $0.packingNote)
             }
         } else if let id = draftOrderID {
-            productLabelOrder = ProductLabelOrder(orderID: id, packingNote: activeBrowserOrder?.packingNote ?? packingNote, profile: productProfile)
+            productLabelOrder = productOrder(id: id, note: activeBrowserOrder?.packingNote ?? packingNote)
         } else {
             productLabelOrder = nil
         }
@@ -616,16 +622,32 @@ final class AppStore: ObservableObject {
         try? saveProductBatchStatus(nil, orderID: orderID)
     }
 
-    func printProductBatch(_ jobs: [ProductLabelBatch.Job], orderID: String) {
+    func printProductBatch(_ jobs: [ProductLabelBatch.Job], orderID: String, format: LabelFormat) {
         guard !shippingBusy, productBatchStatus[orderID] == nil, productBatchStorageError == nil,
               orderID.range(of: "^[0-9]{4,}$", options: .regularExpression) != nil,
-              canPrintSelectedMaterialOverBluetooth, bluetooth.connectionState.isReady,
+              !canPrintSelectedMaterialOverBluetooth || bluetooth.connectionState.isReady,
               !jobs.isEmpty, jobs.allSatisfy({ (1...ProductLabelBatch.maximumLabels).contains($0.quantity) }) else { return }
         let count = jobs.reduce(0) { $0 + $1.quantity }
         guard count <= ProductLabelBatch.maximumLabels else { return }
         // Persist the attempt before the first label can reach the printer.
         do { try saveProductBatchStatus(.init(phase: .running, confirmed: 0, total: count), orderID: orderID) }
         catch { return }
+        if !canPrintSelectedMaterialOverBluetooth {
+            printInProgress = true
+            defer { printInProgress = false }
+            do {
+                try SystemPrinterService.printBatch(jobs, format: printedLabelFormat(format))
+                let submitted = ProductBatchStatus(phase: .complete, confirmed: 0, total: count,
+                    issue: "An macOS übergeben. Bitte die Ausgabe am Drucker prüfen.")
+                try saveProductBatchStatus(submitted, orderID: orderID)
+            } catch {
+                // A dismissed or failed panel cannot guarantee that no pages reached the device.
+                let status = ProductBatchStatus(phase: .needsCheck, confirmed: 0, total: count, issue: error.localizedDescription)
+                do { try saveProductBatchStatus(status, orderID: orderID) }
+                catch { productBatchStatus[orderID] = status }
+            }
+            return
+        }
         let paperType = selectedPaperType
         printInProgress = true
         Task { @MainActor [self] in

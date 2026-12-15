@@ -5,6 +5,16 @@ public enum ContinuousLabelCutGuide {
     public static let extraLengthMM = 2.0
     public static let additionalFeedRangeMM = 0.0...20.0
 
+    /// Compensate a constant feed offset using two identical consecutive test prints.
+    /// Never rescale the artwork or shorten the cut strip.
+    public static func suggestedFeed(measuredMM: Double, currentMM: Double) -> Double? {
+        let target = printFormat(for: .continuousLetter100x55).heightMM
+        guard additionalFeedRangeMM.contains(currentMM), measuredMM.isFinite, measuredMM > 0 else { return nil }
+        let adjustment = (currentMM + target - measuredMM).rounded()
+        guard adjustment <= additionalFeedRangeMM.upperBound else { return nil }
+        return max(0, adjustment)
+    }
+
     /// `additionalFeedMM` is blank paper after the cut line. It leaves the cut
     /// edge further out of the printer before the next job pulls the paper back.
     public static func printFormat(for contentFormat: LabelFormat, additionalFeedMM: Double = 0) -> LabelFormat {

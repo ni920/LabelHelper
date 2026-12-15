@@ -3,7 +3,52 @@ import CoreText
 import CryptoKit
 import LabelCore
 
+struct ProductLayout: Codable, Equatable {
+    enum Field: String, CaseIterable, Identifiable {
+        case name, kind, code, maker, address, email
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .name: "Produktname"
+            case .kind: "Variante"
+            case .code: "Typcode"
+            case .maker: "Hersteller"
+            case .address: "Anschrift"
+            case .email: "E-Mail"
+            }
+        }
+        var fontSize: Double { self == .name ? 12 : self == .code ? 11 : 9 }
+    }
+
+    struct Placement: Codable, Equatable {
+        var x = 2.5
+        var y: Double? // nil keeps the field in the automatic text flow
+        var size: Double
+    }
+
+    private var fields: [String: Placement] = [:]
+    subscript(field: Field) -> Placement {
+        get { fields[field.rawValue] ?? Placement(size: field.fontSize) }
+        set { fields[field.rawValue] = newValue }
+    }
+
+    static func key(_ format: LabelFormat) -> String {
+        "\(format.widthMM)x\(format.heightMM)"
+    }
+
+    static func read(_ data: Data, for format: LabelFormat) -> Self {
+        (try? JSONDecoder().decode([String: Self].self, from: data))?[key(format)] ?? Self()
+    }
+
+    func saving(in data: Data, for format: LabelFormat) throws -> Data {
+        var layouts = data.isEmpty ? [:] : try JSONDecoder().decode([String: Self].self, from: data)
+        layouts[Self.key(format)] = self
+        return try JSONEncoder().encode(layouts)
+    }
+}
+
 struct ProductLabelDraft: Equatable {
+    var layout = ProductLayout()
     var name = ""
     var kind = ""
     var typeCode = ""
@@ -26,19 +71,29 @@ struct ProductLabelDraft: Equatable {
 
 enum ProductLabelWriter {
     enum InputError: LocalizedError {
-        case missingFields, invalidCode, missingContact, doesNotFit
+        case missingFields, invalidCode, missingContact, doesNotFit, collision
 
         var errorDescription: String? {
             switch self {
             case .missingFields: "Bitte Produktname, Typcode und Hersteller eintragen."
             case .invalidCode: "Der Typcode darf 1–40 Zeichen enthalten: A–Z, 0–9, Bindestrich, Punkt oder Unterstrich."
             case .missingContact: "Für ein Etikett mit Kontaktdaten bitte die vollständige Postanschrift und E-Mail eintragen."
+            case .collision: "Felder überlappen sich. Verschiebe das Feld oder nutze die automatische Höhe."
             case .doesNotFit: "Der Text passt nicht lesbar auf dieses Etikett. Wähle ein größeres Format oder kürze den Produktnamen."
             }
         }
     }
 
+    struct Drawing {
+        let pdf: Data
+        let boxes: [ProductLayout.Field: CGRect] // millimetres from top left
+    }
+
     static func makePDF(_ draft: ProductLabelDraft, format: LabelFormat) throws -> Data {
+        try drawing(draft, format: format).pdf
+    }
+
+    static func drawing(_ draft: ProductLabelDraft, format: LabelFormat) throws -> Drawing {
         func trimmed(_ value: String) -> String { value.trimmingCharacters(in: .whitespacesAndNewlines) }
         let name = trimmed(draft.name), code = trimmed(draft.typeCode), maker = trimmed(draft.manufacturer)
         let address = trimmed(draft.address), email = trimmed(draft.email)
@@ -51,29 +106,44 @@ enum ProductLabelWriter {
             throw InputError.doesNotFit
         }
 
-        let content = NSMutableAttributedString(string: "")
-        func line(_ value: String, size: CGFloat, weight: NSFont.Weight = .regular) {
-            if content.length > 0 { content.append(NSAttributedString(string: "\n")) }
-            content.append(NSAttributedString(string: value, attributes: [
-                .font: NSFont.systemFont(ofSize: size, weight: weight),
-                .foregroundColor: NSColor.black
-            ]))
-        }
-        line(name, size: 12, weight: .semibold)
-        if !trimmed(draft.kind).isEmpty { line(trimmed(draft.kind), size: 9) }
-        line("Typ: \(code)", size: 11, weight: .semibold)
-        line("Hersteller: \(maker)", size: 9)
-        if draft.includeContact {
-            line(address, size: 9)
-            line(email, size: 9)
-        }
-
         let pt = 72.0 / 25.4
         var bounds = CGRect(x: 0, y: 0, width: format.widthMM * pt, height: format.heightMM * pt)
-        let area = bounds.insetBy(dx: 2.5 * pt, dy: 2.5 * pt)
-        let framesetter = CTFramesetterCreateWithAttributedString(content)
-        let frame = CTFramesetterCreateFrame(framesetter, CFRange(), CGPath(rect: area, transform: nil), nil)
-        guard CTFrameGetVisibleStringRange(frame).length == content.length else { throw InputError.doesNotFit }
+        var frames: [CTFrame] = []
+        var boxes: [ProductLayout.Field: CGRect] = [:]
+        var cursor = 2.5
+        func line(_ field: ProductLayout.Field, _ value: String) throws {
+            let placement = draft.layout[field]
+            let x = placement.x, y = placement.y ?? cursor
+            let available = (format.widthMM - x - 1.5) * pt
+            guard (7...24).contains(placement.size), x >= 1.5, y >= 1.5,
+                  available >= placement.size, y < format.heightMM else { throw InputError.doesNotFit }
+            let content = NSAttributedString(string: value, attributes: [
+                .font: NSFont.systemFont(ofSize: placement.size, weight: field == .name || field == .code ? .semibold : .regular),
+                .foregroundColor: NSColor.black
+            ])
+            let setter = CTFramesetterCreateWithAttributedString(content)
+            let measure = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil,
+                CGSize(width: available, height: .greatestFiniteMagnitude), nil)
+            let height = ceil(measure.height) + 0.5
+            let box = CGRect(x: x, y: y, width: measure.width / pt, height: height / pt)
+            guard box.maxY <= format.heightMM - 1.5, measure.width <= available + 0.01 else { throw InputError.doesNotFit }
+            guard !boxes.values.contains(where: { $0.intersection(box).height > 0.001 && $0.intersection(box).width > 0.001 })
+            else { throw InputError.collision }
+            let rect = CGRect(x: x * pt, y: bounds.height - box.maxY * pt, width: available, height: height)
+            let frame = CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: rect, transform: nil), nil)
+            guard CTFrameGetVisibleStringRange(frame).length == content.length else { throw InputError.doesNotFit }
+            boxes[field] = box
+            frames.append(frame)
+            cursor = max(cursor, box.maxY)
+        }
+        try line(.name, name)
+        if !trimmed(draft.kind).isEmpty { try line(.kind, trimmed(draft.kind)) }
+        try line(.code, "Typ: \(code)")
+        try line(.maker, "Hersteller: \(maker)")
+        if draft.includeContact {
+            try line(.address, address)
+            try line(.email, email)
+        }
 
         let data = NSMutableData()
         guard let consumer = CGDataConsumer(data: data),
@@ -82,10 +152,10 @@ enum ProductLabelWriter {
         }
         context.beginPDFPage(nil)
         context.textMatrix = .identity
-        CTFrameDraw(frame, context)
+        for frame in frames { CTFrameDraw(frame, context) }
         context.endPDFPage()
         context.closePDF()
-        return data as Data
+        return Drawing(pdf: data as Data, boxes: boxes)
     }
 }
 
@@ -109,10 +179,12 @@ struct ProductLabelOrder: Equatable {
 
     let lines: [Line]
 
-    init(orderID: String, packingNote: String, profile: ProductProfile? = nil) {
+    init(orderID: String, packingNote: String, profile: ProductProfile? = nil, automaticRules: ProductTextRules? = nil) {
         self.orderID = orderID
         self.packingNote = packingNote
-        lines = packingNote.split(whereSeparator: \.isNewline).enumerated().map { index, raw in
+        let rows = packingNote.split(whereSeparator: \.isNewline)
+        let deadline = Date().addingTimeInterval(0.08)
+        let parsed: [Line] = rows.enumerated().map { index, raw in
             let text = raw.trimmingCharacters(in: .whitespaces)
             guard let prefix = text.range(of: #"^[0-9]{1,3}\s*[×xX]\s+"#, options: .regularExpression),
                   let quantity = Int(text.prefix(while: \.isNumber)), quantity > 0 else {
@@ -123,8 +195,29 @@ struct ProductLabelOrder: Equatable {
             guard !segments[0].contains(" × "), segments[0] != "Artikelname fehlt" else {
                 return Line(id: index, title: text, quantity: nil, product: nil)
             }
-            let product = profile?.resolve(title: segments[0], options: Array(segments.dropFirst()))
+            let options = Array(segments.dropFirst())
+            var product = profile?.resolve(title: segments[0], options: options)
+            // A catalog may intentionally exclude an item or reject a conflicting variant.
+            if profile == nil, let automaticRules, !automaticRules.pattern.isEmpty,
+               !automaticRules.template.isEmpty, rows.count <= ProductLabelBatch.maximumLabels,
+               Date() < deadline, let name = automaticRules.extract(segments[0]) {
+                let kind = options.joined(separator: " · ")
+                if let code = automaticRules.code(name: name, kind: kind, profile: nil) {
+                    product = Line.Match(name: name, kind: kind, code: code)
+                }
+            }
             return Line(id: index, title: title, quantity: quantity, product: product)
+        }
+        // Short templates can map different names or variants to the same code.
+        if profile == nil, automaticRules != nil {
+            let grouped = Dictionary(grouping: parsed.compactMap(\.product), by: \.code)
+            let conflicts = Set(grouped.filter { group in group.value.contains { $0 != group.value.first } }.keys)
+            lines = parsed.map { line in
+                guard let match = line.product, conflicts.contains(match.code) else { return line }
+                return Line(id: line.id, title: line.title, quantity: line.quantity, product: nil)
+            }
+        } else {
+            lines = parsed
         }
     }
 

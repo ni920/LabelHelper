@@ -1,4 +1,5 @@
 import AppKit
+import PDFKit
 import LabelCore
 
 enum SystemPrinterError: LocalizedError {
@@ -21,20 +22,63 @@ enum SystemPrinterError: LocalizedError {
 @MainActor
 enum SystemPrinterService {
     static func print(_ raster: LabelRaster, format: LabelFormat) throws {
+        guard let image = LabelPreviewRenderer.image(from: raster) else {
+            throw SystemPrinterError.rasterConversionFailed
+        }
+        let info = try printInfo(format)
+        let view = RasterPrintView(image: image, frame: NSRect(origin: .zero, size: info.paperSize))
+        try run(NSPrintOperation(view: view, printInfo: info))
+    }
+
+    static func printBatch(_ jobs: [ProductLabelBatch.Job], format: LabelFormat) throws {
+        let info = try printInfo(format)
+        let pdf = try batchDocument(jobs, format: format)
+        guard let operation = pdf.printOperation(for: info, scalingMode: .pageScaleNone, autoRotate: false) else {
+            throw SystemPrinterError.rasterConversionFailed
+        }
+        try run(operation)
+    }
+
+    // One physical page per copy. Keep the 8 dots/mm raster intact, including the cut strip.
+    static func batchDocument(_ jobs: [ProductLabelBatch.Job], format: LabelFormat) throws -> PDFDocument {
+        var box = CGRect(x: 0, y: 0, width: format.widthMM * 72 / 25.4, height: format.heightMM * 72 / 25.4)
+        let data = NSMutableData()
+        guard !jobs.isEmpty, let consumer = CGDataConsumer(data: data),
+              let context = CGContext(consumer: consumer, mediaBox: &box, nil) else {
+            throw SystemPrinterError.rasterConversionFailed
+        }
+        var pages = 0
+        for job in jobs {
+            guard (1...(ProductLabelBatch.maximumLabels)).contains(job.quantity),
+                  pages + job.quantity <= ProductLabelBatch.maximumLabels,
+                  job.raster.width == format.widthDots, job.raster.height == format.heightDots,
+                  let image = LabelPreviewRenderer.image(from: job.raster)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            else { throw SystemPrinterError.rasterConversionFailed }
+            for _ in 0..<job.quantity {
+                context.beginPDFPage(nil)
+                context.interpolationQuality = .none
+                context.draw(image, in: box)
+                context.endPDFPage()
+            }
+            pages += job.quantity
+        }
+        context.closePDF()
+        guard let document = PDFDocument(data: data as Data), document.pageCount == pages else {
+            throw SystemPrinterError.rasterConversionFailed
+        }
+        return document
+    }
+
+    private static func printInfo(_ format: LabelFormat) throws -> NSPrintInfo {
         guard let printerName = NSPrinter.printerNames.first(where: isRW403BPrinter),
               let printer = NSPrinter(name: printerName) else {
             throw SystemPrinterError.rw403bNotInstalled
         }
-        guard let image = LabelPreviewRenderer.image(from: raster) else {
-            throw SystemPrinterError.rasterConversionFailed
-        }
-
         let millimetersToPoints = 72.0 / 25.4
         let paperSize = NSSize(
             width: format.widthMM * millimetersToPoints,
             height: format.heightMM * millimetersToPoints
         )
-        let printView = RasterPrintView(image: image, frame: NSRect(origin: .zero, size: paperSize))
         let printInfo = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo()
         printInfo.printer = printer
         printInfo.paperSize = paperSize
@@ -48,7 +92,10 @@ enum SystemPrinterService {
         printInfo.isHorizontallyCentered = true
         printInfo.isVerticallyCentered = true
 
-        let operation = NSPrintOperation(view: printView, printInfo: printInfo)
+        return printInfo
+    }
+
+    private static func run(_ operation: NSPrintOperation) throws {
         operation.showsPrintPanel = true
         operation.showsProgressPanel = true
         guard operation.run() else {

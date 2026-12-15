@@ -124,6 +124,19 @@ struct PrintLayoutTests {
         try require(loaded.resolve(title: "Tasse Blau Set", options: []) == nil, "Excluded item")
         try require(loaded.resolve(title: "Tasse Teller Blau", options: []) == nil, "Ambiguous items")
         try require(loaded.resolve(title: "Tasse", options: []) == nil, "Missing variant")
+        try require(ContinuousLabelCutGuide.suggestedFeed(measuredMM: 54, currentMM: 0) == 3 &&
+                    ContinuousLabelCutGuide.suggestedFeed(measuredMM: 57, currentMM: 3) == 3 &&
+                    ContinuousLabelCutGuide.suggestedFeed(measuredMM: 60, currentMM: 2) == 0 &&
+                    ContinuousLabelCutGuide.suggestedFeed(measuredMM: 12, currentMM: 1) == nil,
+                    "Feed adjustment must be stable and bounded")
+        let auto = ProductTextRules(pattern: #"Keramik (\w+)"#, template: "ART-{NAME:3}-{VARIANTE:2}")
+        let note = "3 × Keramik Tasse · Blau\n1 × Unbekannt · Rot\nKeramik Becher · Rot"
+        let autoOrder = ProductLabelOrder(orderID: "12345", packingNote: note, automaticRules: auto)
+        try require(autoOrder.lines.map { $0.product?.code } == ["ART-TAS-BL", nil, nil], "Automatic rule ignored eligibility")
+        let conflict = ProductLabelOrder(orderID: "12345", packingNote: "1 × Keramik Tasse · Blau\n2 × Keramik Tasche · Blau", automaticRules: auto)
+        try require(conflict.lines.allSatisfy { $0.product == nil }, "Ambiguous generated codes must be checked")
+        let protected = ProductLabelOrder(orderID: "12345", packingNote: "1 × Keramik Tasse Set · Rot", profile: loaded, automaticRules: auto)
+        try require(protected.lines.first?.product == nil, "Automatic rule bypassed catalog exclusion")
         let small = LabelFormat.custom(widthMM: 50, heightMM: 30)
         var draft = ProductLabelDraft(name: "Tasse", typeCode: "ART-TAS-R", manufacturer: "Beispiel GmbH")
         for (kind, expected) in [("Rot", "ART-TAS-R"), ("Blau", "ART-TAS-B")] {
@@ -140,6 +153,27 @@ struct PrintLayoutTests {
             try require(raster.width == 400 && raster.height == 240 && raster.bitmap.contains { $0 != 0 },
                         "Product bitmap is blank or has the wrong size")
         }
+        let original = try ProductLabelWriter.drawing(draft, format: small)
+        draft.layout[.name].x = 6
+        draft.layout[.name].size = 14
+        let edited = try ProductLabelWriter.drawing(draft, format: small)
+        let before = try LabelRenderer.render(pdfData: original.pdf, format: small)
+        let after = try LabelRenderer.render(pdfData: edited.pdf, format: small)
+        try require(edited.boxes[.name]?.minX == 6 && before.bitmap != after.bitmap, "Moving text must affect print output")
+        let data = try draft.layout.saving(in: Data(), for: .continuous(heightMM: 36))
+        try require(ProductLayout.read(data, for: .continuous(heightMM: 36)) == draft.layout &&
+                    ProductLayout.read(data, for: .continuous(heightMM: 50)) == ProductLayout(), "Layouts mixed between roll heights")
+        draft.layout[.kind].y = 2.5
+        do {
+            _ = try ProductLabelWriter.makePDF(draft, format: small)
+            throw TestFailure.assertion("Overlapping fields accepted")
+        } catch ProductLabelWriter.InputError.collision {}
+        draft.layout[.kind].y = 29
+        do {
+            _ = try ProductLabelWriter.makePDF(draft, format: small)
+            throw TestFailure.assertion("Clipped field accepted")
+        } catch ProductLabelWriter.InputError.doesNotFit {}
+        draft.layout = ProductLayout()
         draft.includeContact = true
         draft.address = "Musterstraße 1, 12345 Musterstadt"
         draft.email = "kontakt@example.com"
@@ -179,6 +213,20 @@ struct PrintLayoutTests {
         let jobs = try ProductLabelBatch.make(order: order, corrections: [:], profile: profile, render: raster)
         try require(jobs.map(\.quantity) == [2, 1], "Did not take exact ordered quantities")
         try require(jobs[0].raster != jobs[1].raster, "Separate products used the same raster")
+        let usbJobs = jobs.map { ProductLabelBatch.Job(raster: ContinuousLabelCutGuide.applying(to: $0.raster, additionalFeedMM: 3), quantity: $0.quantity) }
+        let usbFormat = ContinuousLabelCutGuide.printFormat(for: format, additionalFeedMM: 3)
+        let document = try SystemPrinterService.batchDocument(usbJobs, format: usbFormat)
+        try require(document.pageCount == 3, "Incorrect number of system print pages")
+        for (pageIndex, itemIndex) in [0, 0, 1].enumerated() {
+            guard let page = document.page(at: pageIndex), let data = page.dataRepresentation else {
+                throw TestFailure.assertion("Missing system print page")
+            }
+            let size = page.bounds(for: .mediaBox).size
+            try require(abs(size.width - 50 * 72 / 25.4) < 0.01 && abs(size.height - 35 * 72 / 25.4) < 0.01, "Incorrect PDF dimensions")
+            let roundTrip = try LabelRenderer.render(pdfData: data, format: usbFormat)
+            try require(roundTrip.bitmap == usbJobs[itemIndex].raster.bitmap, "System PDF changed raster, orientation or page order")
+        }
+        print("USB PDF passed: 3 pages, correct sequence, dimensions, cut strips and identical pixels")
         var sent: [LabelRaster] = []
         var progress: [Int] = []
         try await ProductLabelBatch.send(jobs, using: { sent.append($0) }, onConfirmed: { progress.append($0) })
@@ -281,10 +329,12 @@ struct PrintLayoutTests {
         prefs.set(true, forKey: "dhlLive")
         prefs.set("secret", forKey: "dhlKey")
         prefs.set("customer", forKey: "recipientName")
+        let layoutData = try ProductLayout().saving(in: Data(), for: .address70x36)
+        prefs.set(layoutData, forKey: "productLayouts")
         let data = try CompanyArchive.encode(name: "Firma", defaults: prefs, catalog: URL(fileURLWithPath: "/missing-test-catalog"))
         let archive = try CompanyArchive(data: data)
         try require(archive.settings["senderName"] as? String == "Muster" && archive.settings["printSpeed"] as? Int == 6 &&
-                    archive.settings.count == 2, "Company export included private state or lost configuration")
+                    archive.settings["productLayouts"] as? Data == layoutData && archive.settings.count == 3, "Company export included private state or lost configuration")
         let rules = ProductTextRules(pattern: #"Keramik (\w+)"#, template: "ART-{NAME:3}-{VARIANTE:2}")
         try require(rules.extract("Keramik Tasse in Blau") == "Tasse" && rules.extract("Glas") == nil, "Regex failed")
         try require(rules.code(name: "Tasse", kind: "Blau", profile: nil) == "ART-TAS-BL", "Code template failed")

@@ -5,26 +5,15 @@ import SwiftUI
 struct ProductLabelsView: View {
     @ObservedObject var appStore: AppStore
     @ObservedObject var bluetooth: BluetoothPrinterService
-    @AppStorage("productLabelManufacturer") private var manufacturerOverride = ""
-    private var manufacturer: String {
-        manufacturerOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? appStore.senderName : manufacturerOverride
-    }
-    @AppStorage("productLabelAddress") private var addressOverride = ""
-    private var address: String {
-        guard addressOverride.isEmpty, manufacturerOverride.isEmpty, appStore.senderAddress.isComplete else { return addressOverride }
-        return [appStore.senderStreet, appStore.senderPostalCode + " " + appStore.senderCity, appStore.senderCountry].joined(separator: ", ")
-    }
-    @AppStorage("productLabelEmail") private var email = ""
+    private var prefs = ProductPreferences()
     @State private var name = ""
     @State private var kind = ""
     @State private var typeCode = ""
-    @AppStorage("productLabelIncludeContact") private var includeContact = false
     @State private var corrections: [Int: ProductLabelBatch.Correction] = [:]
     @State private var correctionQuantity = 1
     @State private var batchError: String?
     @State private var confirmReprint = false
     @State private var selectedLine: Int?
-    @AppStorage("productLabelFormat") private var selectedFormat = LabelFormat.address70x36.id
     private var rules: ProductLabelRules {
         ProductLabelRules(defaults: appStore.defaults, profileName: appStore.productProfile?.name)
     }
@@ -46,20 +35,15 @@ struct ProductLabelsView: View {
     @State private var printMessage: String?
     @State private var printFailed = false
 
-    private static let formats: [LabelFormat] = [
-        .init(id: "product-50x30", name: "Kompakt", widthMM: 50, heightMM: 30),
-        .address70x36, .address89x36, .square50, .product100x50
-    ]
-
     private var draft: ProductLabelDraft {
-        .init(name: name, kind: kind, typeCode: typeCode, manufacturer: manufacturer,
-              includeContact: includeContact, address: address, email: email)
+        var item = prefs.draft(appStore)
+        item.name = name
+        item.kind = kind
+        item.typeCode = typeCode
+        return item
     }
 
-    private var format: LabelFormat {
-        if appStore.labelStockMode == .continuous100 { return .continuous(heightMM: includeContact ? 50 : 36) }
-        return Self.formats.first { $0.id == selectedFormat } ?? .address70x36
-    }
+    private var format: LabelFormat { prefs.format(appStore) }
 
     private var title: String { appStore.canPrintSelectedMaterialOverBluetooth ? "Jetzt drucken" : "Über USB drucken" }
 
@@ -244,7 +228,7 @@ struct ProductLabelsView: View {
             case .running:
                 ProgressView("Druck: \(status.confirmed) von \(status.total)", value: Double(status.confirmed), total: Double(status.total))
             case .complete:
-                Label("\(status.confirmed) Etiketten vom Drucker bestätigt", systemImage: "checkmark.circle")
+                Label(status.issue ?? "\(status.confirmed) Etiketten vom Drucker bestätigt", systemImage: "checkmark.circle")
                 Button("Erneut drucken …") { confirmReprint = true }
                     .disabled(appStore.shippingBusy || appStore.productBatchStorageError != nil)
             case .needsCheck:
@@ -279,11 +263,11 @@ struct ProductLabelsView: View {
                 Text("Maximal \(ProductLabelBatch.maximumLabels) Etiketten pro Bestellung im Ein-Klick-Druck.")
                     .foregroundStyle(.secondary)
             }
-            if manufacturer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if draft.manufacturer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text("Hersteller einmal unten eintragen. Das Profil bleibt gespeichert.").foregroundStyle(.secondary)
             }
             if !appStore.canPrintSelectedMaterialOverBluetooth {
-                Text("Der Ein-Klick-Druck braucht Bluetooth mit passender Firmware. Einzelne Etiketten sind weiter per USB möglich.")
+                Text("Der USB-Druck öffnet einen macOS-Druckdialog mit einer Seite je Etikett. Eine Kopie auswählen.")
                     .foregroundStyle(.secondary)
                 if let raster {
                     Button("Nur dieses Etikett über USB drucken") { printLabel(raster) }.disabled(appStore.shippingBusy)
@@ -294,9 +278,8 @@ struct ProductLabelsView: View {
             Button(count == 1 ? "1 Etikett drucken" : "\(count) Etiketten drucken", systemImage: "printer") { startBatch(order) }
                 .buttonStyle(.borderedProminent)
                 .disabled(!validOrderID || unappliedEdit || appStore.productBatchStorageError != nil || missing > 0 || count == 0 || count > ProductLabelBatch.maximumLabels ||
-                          manufacturer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                          appStore.shippingBusy || !appStore.canPrintSelectedMaterialOverBluetooth ||
-                          !bluetooth.connectionState.isReady)
+                          draft.manufacturer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                          appStore.shippingBusy || (appStore.canPrintSelectedMaterialOverBluetooth && !bluetooth.connectionState.isReady))
             if let batchError { Label(batchError, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
         }
     }
@@ -305,14 +288,12 @@ struct ProductLabelsView: View {
         batchError = nil
         do {
             let jobs = try ProductLabelBatch.make(order: order, corrections: corrections, profile: draft, render: printableRaster)
-            appStore.printProductBatch(jobs, orderID: order.orderID)
+            appStore.printProductBatch(jobs, orderID: order.orderID, format: format)
         } catch { batchError = error.localizedDescription }
     }
 
     private func printableRaster(_ draft: ProductLabelDraft) throws -> LabelRaster {
-        let pdf = try ProductLabelWriter.makePDF(draft, format: format)
-        let rendered = try LabelRenderer.render(pdfData: pdf, format: format)
-        return appStore.applyingMaterialCutGuide(to: rendered)
+        try appStore.productRaster(draft, format: format)
     }
 
     private func select(_ line: ProductLabelOrder.Line?) {
@@ -364,35 +345,35 @@ struct ProductLabelsView: View {
             GridRow {
                 Text("Hersteller")
                 HStack {
-                    TextField(appStore.senderName.isEmpty ? "Name oder Firmenname" : appStore.senderName, text: $manufacturerOverride)
+                    TextField(appStore.senderName.isEmpty ? "Name oder Firmenname" : appStore.senderName, text: prefs.$manufacturerOverride)
                         .accessibilityLabel("Abweichender Hersteller")
-                    if manufacturerOverride.isEmpty {
+                    if prefs.manufacturerOverride.isEmpty {
                         Text("Wie Absender").font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Button("Absender verwenden") { manufacturerOverride = ""; addressOverride = "" }
+                        Button("Absender verwenden") { prefs.manufacturerOverride = ""; prefs.addressOverride = "" }
                     }
                 }
             }
             GridRow {
                 Color.clear.frame(width: 0, height: 0)
-                Toggle("Postanschrift und E-Mail mitdrucken", isOn: $includeContact)
+                Toggle("Postanschrift und E-Mail mitdrucken", isOn: prefs.$includeContact)
             }
-            if includeContact {
+            if prefs.includeContact {
                 GridRow {
                     Text("Postanschrift")
-                    TextField(address.isEmpty ? "Straße, PLZ, Ort, Land" : address, text: $addressOverride, axis: .vertical)
+                    TextField(draft.address.isEmpty ? "Straße, PLZ, Ort, Land" : draft.address, text: prefs.$addressOverride, axis: .vertical)
                         .lineLimit(1...3).accessibilityLabel("Postanschrift")
                 }
                 GridRow {
                     Text("E-Mail")
-                    TextField("E-Mail-Adresse", text: $email).accessibilityLabel("E-Mail")
+                    TextField("E-Mail-Adresse", text: prefs.$email).accessibilityLabel("E-Mail")
                 }
             }
             if appStore.labelStockMode != .continuous100 {
                 GridRow {
                     Text("Format")
-                    Picker("Etikettenformat", selection: $selectedFormat) {
-                        ForEach(Self.formats) { Text($0.sizeDescription).tag($0.id) }
+                    Picker("Etikettenformat", selection: prefs.$selectedFormat) {
+                        ForEach(ProductPreferences.formats) { Text($0.sizeDescription).tag($0.id) }
                     }.labelsHidden()
                 }
             }

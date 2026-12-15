@@ -8,7 +8,7 @@ struct CompanyArchive {
         "customLabelHeightMM", "addressLabelDesign", "postageStampPlacement", "combinedLabel",
         "continuousExtraFeedMM", "postageLabelFormatID", "postageCutGuides", "letterFlowAutoCopyTracking",
         "productLabelManufacturer", "productLabelAddress", "productLabelEmail", "productLabelIncludeContact",
-        "productLabelFormat", "productProfileDisabled", "batchWithPostage", "batchPostageAmount",
+        "productLabelFormat", "productLayouts", "autoProductRules", "productProfileDisabled", "batchWithPostage", "batchPostageAmount",
         "printSpeed", "printDensity", "etsyShop", "productNamePattern", "typeCodePattern", "dhlEmail", "automaticBackup"
     ]
     private static func allowed(_ key: String) -> Bool {

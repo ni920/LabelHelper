@@ -141,11 +141,19 @@ gespeichertes Format, auch wenn die Voreinstellung später geändert wird.
 1. Sende die Bestellung aus Etsy mit **An Label Helper senden** oder importiere eine Etsy-CSV mit Adresse, Artikelname, Menge und Varianten.
 2. Wähle im **Versand** die gewünschte Bestellung aus. **Produktetiketten** übernimmt diese Auswahl direkt. Du kannst oben die Bestellung wechseln.
 3. Ohne Profil erscheinen Artikelname und Optionen als Vorschlag. Bestätige die Angaben einmal mit **Übernehmen & merken**. Bei bekannten Artikeln stehen Produktname, Variante, Typcode und Menge bereits fest. Die App zeigt zuerst die nächste unklare Position. **Übernehmen** gilt für diese Bestellung. **Übernehmen & merken** speichert auf diesem Mac Name, Variante und Typcode für denselben Artikeltitel mit denselben Optionen. **Vergessen** entfernt die Zuordnung. Die Menge kommt aus der aktuellen Bestellung.
-4. Trage den Hersteller einmal ein. Format und optionale Kontaktdaten bleiben lokal gespeichert. Prüfe die **Druckliste** und den Typcode (etwa `ART-01`) vor dem Druck.
+4. Der Absender ist als Hersteller voreingestellt. Format, abweichender Hersteller und optionale Kontaktdaten bleiben pro Firma gespeichert. Prüfe die **Druckliste** und den Typcode (etwa `ART-01`) vor dem Druck.
+
+Im **Versand** springst du über **Produktetiketten** neben der Bestellnummer direkt zur Vorschau. Klicke einen Artikel an, um sein Etikett zu sehen. Bei vollständigen Angaben kannst du die Produktetiketten der Bestellung dort gemeinsam drucken.
+
+Im **Designer → Produktetikett** kannst du Felder verschieben und die Schriftgröße ändern. Bei automatischer Höhe folgt das Feld dem Text darüber. Ein vertikales Verschieben setzt seine Höhe fest. Die Positionen werden je Firma und Papiergröße gespeichert und beim Profilexport mitgenommen. Die App prüft jedes Etikett vor dem Druck auf Überlappungen und Platzmangel.
+
+Ohne aktiven Katalog kannst du dort **Regex-Treffer automatisch für den Druck übernehmen** einschalten. Dazu müssen Regex und Typcode-Vorlage ausgefüllt sein. Bei unterschiedlichen erkannten Produkten mit demselben generierten Code in einer Bestellung ist eine Prüfung erforderlich. Die App startet den Druck erst auf Klick.
+
+Unter **Einstellungen → Drucker → Papiervorschub prüfen** kannst du bei Endlosrollen zwei Testetiketten mit identischen Einstellungen ausgeben. Miss den Abstand der gestrichelten Schnittlinien und trage ihn in Millimetern ein. Der Vorschlag passt die Papierzugabe an. Prüfe das Ergebnis mit zwei weiteren Testetiketten. Die App skaliert das Druckbild dabei nicht.
 
 Fehlen Artikeldaten, öffne die Bestelldetails in Etsy und übernimm sie erneut.
 Eine reine Adressdatei liefert keine Produkte. Unklare Mengen musst du bestätigen.
-Der Sammeldruck benötigt eine Etsy-Bestellnummer und einen kompatiblen Bluetooth-Drucker.
+Der Sammeldruck benötigt eine Etsy-Bestellnummer. Bei Endlosrollen ohne passende Bluetooth-Unterstützung öffnet die App den macOS-Druckdialog für USB. Jede bestellte Einheit hat bereits eine eigene Seite. Wähle alle Seiten und eine Kopie.
 Er prüft vorab alle Positionen und ist auf 100 Etiketten pro Bestellung begrenzt.
 Bei Fehlern stoppt er und protokolliert die bestätigten Ausgaben. Ein erneuter
 Druck erfordert eine Freigabe. Porto und Versandetiketten bleiben separat.

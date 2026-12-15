@@ -73,13 +73,16 @@ struct LetterReviewView: View {
                             .textSelection(.enabled)
                         if let orderID = appStore.activeBrowserOrder?.orderID ?? appStore.activeCSVOrderID {
                             Text("Etsy #\(orderID)").font(.callout).foregroundStyle(.secondary)
-                            Button("Produktetiketten öffnen") { appStore.selection = .products }
                         }
                         Button("Bearbeiten …") { editingRecipient = true }
                     }
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let id = appStore.draftOrderID {
+                ShippingProducts(store: appStore, bluetooth: bluetooth, orderID: id,
+                                 note: appStore.activeBrowserOrder?.packingNote ?? appStore.packingNote, batchID: nil)
             }
             if let stamp = settings.stamp {
                 LabeledContent("Porto", value: "\(stamp.amount) €")
