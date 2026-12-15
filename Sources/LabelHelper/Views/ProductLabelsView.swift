@@ -47,6 +47,11 @@ struct ProductLabelsView: View {
 
     private var title: String { appStore.canPrintSelectedMaterialOverBluetooth ? "Jetzt drucken" : "Über USB drucken" }
 
+    init(appStore: AppStore, bluetooth: BluetoothPrinterService) {
+        self.appStore = appStore
+        self.bluetooth = bluetooth
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {

@@ -29,6 +29,10 @@ struct ProductDesigner: View {
         Sample(title: example, kind: variant, pattern: pattern, template: template, format: format, profile: prefs.draft(store))
     }
 
+    init(store: AppStore) {
+        self.store = store
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             HStack {

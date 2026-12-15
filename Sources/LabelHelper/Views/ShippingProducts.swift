@@ -32,6 +32,14 @@ struct ShippingProducts: View {
         Input(id: orderID, note: note, profile: prefs.draft(store), format: prefs.format(store), feed: store.continuousExtraFeedMM)
     }
 
+    init(store: AppStore, bluetooth: BluetoothPrinterService, orderID: String, note: String, batchID: UUID?) {
+        self.store = store
+        self.bluetooth = bluetooth
+        self.orderID = orderID
+        self.note = note
+        self.batchID = batchID
+    }
+
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 7) {
