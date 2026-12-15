@@ -49,7 +49,7 @@ struct OrderBatchView: View {
     }
 
     private func orderList(_ visible: [BatchOrder], printed: Set<String>) -> some View {
-        let selectable = visible.filter { !$0.submitted && !printed.contains($0.orderID) && $0.addressReady }
+        let selectable = visible.filter { !$0.submitted && !printed.contains($0.orderID) && $0.addressReady && $0.shippingKind == .letter }
         let all = selectable.allSatisfy { $0.excluded != true }
         return VStack(spacing: 6) {
             TextField("Name oder Bestellnummer", text: $search)
@@ -66,15 +66,19 @@ struct OrderBatchView: View {
                 let locked = entry.submitted || duplicate || !entry.addressReady
                 HStack(spacing: 10) {
                     Toggle("Drucken", isOn: Binding(
-                        get: { !locked && entry.excluded != true },
+                        get: { !locked && entry.shippingKind == .letter && entry.excluded != true },
                         set: { batch.select([entry.id], included: $0) }
                     )).toggleStyle(.checkbox).labelsHidden()
                         .accessibilityLabel("Bestellung \(entry.orderID) drucken")
-                        .disabled(locked || batch.running)
+                        .disabled(locked || entry.shippingKind != .letter || batch.running)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(entry.recipient.name.isEmpty ? "Name fehlt" : entry.recipient.name)
                             .font(.headline).lineLimit(1)
                         Text("#\(entry.orderID) · \(entry.recipient.city)").foregroundStyle(.secondary).lineLimit(1)
+                        if !locked {
+                            Text(entry.shippingKind == .undecided ? "Versandart wählen" : entry.shippingKind.title)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         if locked {
                             Label(duplicate ? "Bereits gedruckt" : entry.submitted ? "Im Verlauf prüfen" : "Adresse ergänzen",
                                   systemImage: "exclamationmark.circle").font(.callout)
@@ -108,13 +112,25 @@ struct OrderBatchView: View {
                     if entry.submitted || printed.contains(entry.orderID) {
                         Button("Druck im Verlauf prüfen …", action: openHistory)
                     } else {
+                        Picker("Versandart", selection: Binding(
+                            get: { entry.shippingKind },
+                            set: { kind in batch.edit(entry.id) { $0.shippingOverride = kind } }
+                        )) {
+                            ForEach(ShippingKind.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }.disabled(appStore.shippingBusy)
+                        if let method = entry.etsyShippingMethod {
+                            Text("Etsy · " + method).font(.callout).foregroundStyle(.secondary)
+                        }
+                        if entry.shippingKind == .undecided {
+                            Text("Wähle Brief oder Paket für diese Bestellung.").font(.callout).foregroundStyle(.secondary)
+                        }
                         BatchAddressEditor(batch: batch, order: entry).disabled(batch.running)
                         if ["de", "deutschland", "germany"].contains(entry.recipient.country.lowercased()),
                            !(entry.recipient.street1 + entry.recipient.street2).contains(where: \.isNumber) {
                             Label("Keine Hausnummer erkannt. Bitte Adresse prüfen.", systemImage: "exclamationmark.triangle")
                                 .font(.callout).foregroundStyle(.orange)
                         }
-                        if entry.addressReady, settings.sender.isComplete {
+                        if entry.shippingKind == .letter, entry.addressReady, settings.sender.isComplete {
                             BatchPreview(settings: settings)
                             if withPostage && stamp == nil {
                                 Text(index == nil ? "Abgewählt · Vorschau ohne Porto" : "Keine passende Marke verfügbar")
@@ -128,11 +144,11 @@ struct OrderBatchView: View {
                             set: { batch.updatePackingNote($0, for: entry.id) }
                         ), axis: .vertical)
                             .textFieldStyle(.roundedBorder).lineLimit(1...5).disabled(batch.running)
-                        if !settings.continuous && !entry.packingNote.isEmpty {
+                        if entry.shippingKind == .letter && !settings.continuous && !entry.packingNote.isEmpty {
                             Text("Packhinweis wird nur auf Endlosrolle gedruckt.").font(.callout).foregroundStyle(.secondary)
                         }
                     }
-                    if !entry.submitted && !printed.contains(entry.orderID) {
+                    if entry.shippingKind == .parcel && !entry.submitted && !printed.contains(entry.orderID) {
                         Button("DHL-Paket vorbereiten", systemImage: "shippingbox") { appStore.selection = .dhl }
                             .disabled(appStore.shippingBusy)
                     }
@@ -178,25 +194,27 @@ struct OrderBatchView: View {
                 if hidden > 0 {
                     Button("Suche löschen · \(hidden) ausgewählte Bestellungen ausgeblendet") { search = "" }.buttonStyle(.link)
                 }
-                HStack {
-                    Toggle("Mit Briefmarke", isOn: $withPostage)
-                    if withPostage {
-                        if !amounts.isEmpty {
-                            Picker("Porto", selection: Binding(get: { amount }, set: { chosenAmount = $0 })) {
-                                ForEach(amounts, id: \.self) { value in
-                                    Text("\(value) € · \(stamps[value]?.count ?? 0) verfügbar").tag(value)
-                                }
-                            }.labelsHidden().fixedSize()
-                        } else {
-                            Button("Marken importieren …") { appStore.requestFileImport(.postage) }
+                if count > 0 {
+                    HStack {
+                        Toggle("Mit Briefmarke", isOn: $withPostage)
+                        if withPostage {
+                            if !amounts.isEmpty {
+                                Picker("Porto", selection: Binding(get: { amount }, set: { chosenAmount = $0 })) {
+                                    ForEach(amounts, id: \.self) { value in
+                                        Text("\(value) € · \(stamps[value]?.count ?? 0) verfügbar").tag(value)
+                                    }
+                                }.labelsHidden().fixedSize()
+                            } else {
+                                Button("Marken importieren …") { appStore.requestFileImport(.postage) }
+                            }
                         }
+                        Spacer()
+                        Button(count == 1 ? "1 Brief drucken" : "\(count) Briefe drucken") {
+                            appStore.startOrderBatch(withPostage: withPostage, amount: amount)
+                        }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .disabled(issue != nil || appStore.shippingBusy || hidden > 0)
                     }
-                    Spacer()
-                    Button(count == 1 ? "1 Brief drucken" : "\(count) Briefe drucken") {
-                        appStore.startOrderBatch(withPostage: withPostage, amount: amount)
-                    }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .disabled(issue != nil || appStore.shippingBusy || hidden > 0)
                 }
             }
         }

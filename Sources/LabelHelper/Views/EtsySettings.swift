@@ -37,12 +37,13 @@ extension AppStore {
             let entries = try await api.orders(session)
             try Task.checkCancellation()
             guard !shippingBusy else { etsyMessage = "Bitte nach dem Druck erneut abrufen."; return }
-            let known = printedOrderIDs.union(orderBatch.orders.map(\.orderID))
-            var seen = known
-            let fresh = entries.filter { seen.insert($0.orderID).inserted }
+            let known = Set(orderBatch.orders.map(\.orderID))
+            var seen = printedOrderIDs
+            let updates = entries.filter { seen.insert($0.orderID).inserted }
+            let fresh = updates.filter { !known.contains($0.orderID) }
             let before = orderBatch.orders.count
-            if !fresh.isEmpty {
-                guard orderBatch.add(fresh) else { etsyMessage = orderBatch.storageError ?? "Import fehlgeschlagen."; return }
+            if !updates.isEmpty {
+                guard orderBatch.add(updates) else { etsyMessage = orderBatch.storageError ?? "Import fehlgeschlagen."; return }
                 if selectedBatchID == nil { selectedBatchID = orderBatch.orders.first?.id }
             }
             let count = orderBatch.orders.count - before

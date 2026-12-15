@@ -1,6 +1,31 @@
 import Foundation
 import LabelCore
 
+enum ShippingKind: String, Codable, CaseIterable {
+    case undecided, letter, parcel
+
+    var title: String {
+        switch self {
+        case .undecided: "Bitte wählen"
+        case .letter: "Brief"
+        case .parcel: "Paket"
+        }
+    }
+
+    static func classify(_ methods: [String]) -> Self {
+        guard let first = methods.first else { return .undecided }
+        func classifyMethod(_ method: String) -> Self {
+            let words = Set(method.lowercased().split { !$0.isLetter }.map(String.init))
+            let letter = !words.isDisjoint(with: ["brief", "briefversand", "grossbrief", "großbrief", "maxibrief", "standardbrief", "kompaktbrief", "letter"])
+            let parcel = !words.isDisjoint(with: ["paket", "paketversand", "päckchen", "parcel", "package"])
+            guard letter != parcel else { return .undecided }
+            return letter ? .letter : .parcel
+        }
+        let kind = classifyMethod(first)
+        return methods.allSatisfy { classifyMethod($0) == kind } ? kind : .undecided
+    }
+}
+
 struct BatchOrder: Identifiable, Codable, Equatable {
     var id = UUID()
     let orderID: String
@@ -10,6 +35,12 @@ struct BatchOrder: Identifiable, Codable, Equatable {
     var packingNote: String
     var submitted = false
     var etsyAPIShop: Int64?
+    var etsyShippingMethod: String?
+    var etsyShippingKind: ShippingKind?
+    var shippingOverride: ShippingKind?
+    var shippingKind: ShippingKind {
+        shippingOverride ?? etsyShippingKind ?? (etsyAPIShop == nil ? .letter : .undecided)
+    }
     var addressReady: Bool {
         recipient.isComplete && (etsyAPIShop == nil || !recipient.country.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
@@ -52,6 +83,11 @@ final class OrderBatchStore: ObservableObject {
         var enriched = 0
         for entry in additions {
             if let index = updated.firstIndex(where: { $0.matches(entry) }) {
+                if let shop = entry.etsyAPIShop, updated[index].etsyAPIShop == shop,
+                   !updated[index].submitted {
+                    updated[index].etsyShippingMethod = entry.etsyShippingMethod
+                    updated[index].etsyShippingKind = entry.etsyShippingKind
+                }
                 if updated[index].etsyAPIShop != nil, entry.etsyAPIShop == nil, !updated[index].submitted,
                    !updated[index].addressReady, entry.recipient.isComplete, !entry.recipient.country.isEmpty {
                     updated[index].recipient = entry.recipient
@@ -113,7 +149,7 @@ final class OrderBatchStore: ObservableObject {
     func start(selection: Set<UUID>? = nil, prepare: @escaping Prepare) {
         guard !running, storageError == nil else { return }
         activeSelection = Set(orders.filter {
-            !$0.submitted && $0.excluded != true && (selection?.contains($0.id) ?? true)
+            !$0.submitted && $0.shippingKind == .letter && $0.excluded != true && (selection?.contains($0.id) ?? true)
         }.map(\.id))
         guard !activeSelection.isEmpty else { return }
         completed = 0

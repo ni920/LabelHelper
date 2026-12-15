@@ -174,6 +174,20 @@ struct PrintLayoutTests {
         let fallback = BatchOrder(orderID: "67890", recipient: orders[0].recipient, packingNote: "")
         try require(batch.add([fallback]) && batch.orders[1].addressReady && batch.orders[1].excluded == true,
                     "Address fallback lost or selected without review")
+        try require(ShippingKind.classify(["DHL Paket"]) == .parcel &&
+                    ShippingKind.classify(["Großbrief", "Letter"]) == .letter &&
+                    ShippingKind.classify(["DHL"]) == .undecided &&
+                    ShippingKind.classify(["Brief", "Paket"]) == .undecided &&
+                    ShippingKind.classify(["Paket", ""]) == .undecided,
+                    "Shipping method classification needs explicit, consistent evidence")
+        let order = batch.orders[0]
+        try require(order.shippingKind == .undecided, "Missing Etsy shipping method must require a choice")
+        batch.edit(order.id) { $0.shippingOverride = .parcel }
+        var update = order
+        update.etsyShippingKind = .letter
+        update.etsyShippingMethod = "Brief"
+        try require(batch.add([update]) && batch.orders[0].shippingKind == .parcel,
+                    "Etsy sync must preserve the user's shipping choice")
         var wrong = refreshed
         wrong.token = .init(access_token: "999.bad", refresh_token: "other", expires_in: 1)
         do {

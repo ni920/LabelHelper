@@ -136,6 +136,7 @@ struct EtsyPage: Decodable {
         let quantity: Int
         let is_digital: Bool
         let variations: [Variation]?
+        let shipping_method, shipping_upgrade: String?
     }
     struct Variation: Decodable { let formatted_value: String? }
 
@@ -160,8 +161,14 @@ struct EtsyPage: Decodable {
             let recipient = RecipientAddress(name: clean(receipt.name), street1: clean(receipt.first_line),
                 street2: clean(receipt.second_line), postalCode: clean(receipt.zip), city: clean(receipt.city),
                 state: clean(receipt.state), country: country)
+            let methods = items.map { item in
+                let upgrade = clean(item.shipping_upgrade)
+                return upgrade.isEmpty ? clean(item.shipping_method) : upgrade
+            }
+            let method = Array(Set(methods.filter { !$0.isEmpty })).sorted().joined(separator: " · ")
             return BatchOrder(orderID: String(receipt.receipt_id), recipient: recipient,
-                              excluded: !recipient.isComplete || country.isEmpty, packingNote: note, etsyAPIShop: shopID)
+                              excluded: !recipient.isComplete || country.isEmpty, packingNote: note, etsyAPIShop: shopID, etsyShippingMethod: method.isEmpty ? nil : method,
+                              etsyShippingKind: ShippingKind.classify(methods))
         }
     }
 }
