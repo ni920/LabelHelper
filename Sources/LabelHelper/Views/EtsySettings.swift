@@ -35,21 +35,31 @@ extension AppStore {
                 try etsyVault.save(session)
             }
             let entries = try await api.orders(session)
+            etsyMessage = "Versandstatus wird geprüft …"
+            let check = try await api.checkMissing(orderBatch.orders, open: entries, session: session)
             try Task.checkCancellation()
-            guard !shippingBusy else { etsyMessage = "Bitte nach dem Druck erneut abrufen."; return }
+            guard !shippingBusy, !dhlBusy else { etsyMessage = "Bitte nach dem Versand erneut abrufen."; return }
             let known = Set(orderBatch.orders.map(\.orderID))
             var seen = printedOrderIDs
             let updates = entries.filter { seen.insert($0.orderID).inserted }
             let fresh = updates.filter { !known.contains($0.orderID) }
             let before = orderBatch.orders.count
-            if !updates.isEmpty {
-                guard orderBatch.add(updates) else { etsyMessage = orderBatch.storageError ?? "Import fehlgeschlagen."; return }
-                if selectedBatchID == nil { selectedBatchID = orderBatch.orders.first?.id }
+            if !updates.isEmpty || !check.closed.isEmpty {
+                guard orderBatch.add(updates, removing: check.closed) else {
+                    etsyMessage = orderBatch.storageError ?? "Import fehlgeschlagen."
+                    return
+                }
+                if !orderBatch.orders.contains(where: { $0.id == selectedBatchID }) {
+                    selectedBatchID = orderBatch.orders.first?.id
+                }
             }
-            let count = orderBatch.orders.count - before
-            let missing = fresh.filter { !$0.recipient.isComplete || $0.recipient.country.isEmpty }.count
-            etsyMessage = "\(count) neu · " + Date().formatted(date: .omitted, time: .shortened)
+            let removed = before + fresh.count - orderBatch.orders.count
+            let missing = fresh.filter { !$0.addressReady }.count
+            etsyMessage = "\(fresh.count) neu"
+            if removed > 0 { etsyMessage += " · \(removed) bei Etsy abgeschlossen oder storniert" }
+            if check.unresolved > 0 { etsyMessage += " · \(check.unresolved) ungeklärt" }
             if missing > 0 { etsyMessage += " · \(missing) Adressen prüfen" }
+            etsyMessage += " · " + Date().formatted(date: .omitted, time: .shortened)
         } catch { etsyMessage = Task.isCancelled ? "" : error.localizedDescription }
     }
 }
@@ -73,6 +83,8 @@ struct EtsySettings: View {
             if !connected.isEmpty {
                 Label(connected, systemImage: "checkmark.circle")
                 Toggle("Beim Öffnen von Versand neue Bestellungen abrufen", isOn: $automatic)
+                Text("Erledigte und stornierte Bestellungen verschwinden beim Abruf aus „Versand“. Sendungsnummern kannst du im Label-Verlauf kopieren und bei Etsy eintragen.")
+                    .font(.callout).foregroundStyle(.secondary)
                 HStack {
                     Button("Jetzt abrufen") { Task { await store.fetchEtsyOrders() } }
                     Button("Verbindung trennen …") { disconnect = true }

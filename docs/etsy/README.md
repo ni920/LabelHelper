@@ -26,8 +26,20 @@ Wer eine eigene Rückleitung betreibt, kann sie unter **Erweitert** eintragen. D
 
 ## Was wird übernommen?
 
-**Versand → Etsy abrufen** ergänzt neue, bezahlte und unversandte Bestellungen mit physischen Artikeln. Die App übernimmt Stückzahlen und verfügbare Varianten. Bereits vorhandene Aufträge bleiben lokal erhalten, auch wenn sie bei Etsy später storniert oder versendet werden. Vor dem Druck den Status prüfen. Der Abruf unterstützt bis zu 1.000 offene Bestellungen.
+**Versand → Etsy abrufen** ergänzt neue, bezahlte und unversandte Bestellungen mit physischen Artikeln. Die App übernimmt Stückzahlen und verfügbare Varianten. Der Abruf unterstützt bis zu 1.000 offene Bestellungen.
+
+### Was passiert mit erledigten Bestellungen?
+
+Wenn eine Bestellung in der Liste der offenen Bestellungen fehlt, prüft die App ihre Bestellnummer beim verbundenen Etsy-Shop. Das gilt auch für numerische Etsy-Bestellnummern aus der Browser-Erweiterung oder einer CSV. Dabei übermittelt die App die Bestellnummer an Etsy. Bestellungen, die einem anderen API-Shop zugeordnet sind, überspringt sie.
+
+- Bestätigt Etsy den Versand, Abschluss oder die Stornierung, verschwindet der Eintrag aus **Versand**. Der **Label-Verlauf** bleibt erhalten.
+- Bei unklarem Status, fehlenden Rechten oder einer Änderung während der Prüfung bleibt der Eintrag stehen. Prüfe solche Bestellungen vor dem Druck bei Etsy und klicke erneut auf **Etsy abrufen**.
+- Wenn du Aufträge ausschließlich per CSV oder Browser übernimmst und keinen Shop verbunden hast, entferne erledigte Einträge über **Entfernen**.
+
+### Adressen und Sendungsnummern
 
 Etsy kann den Zugriff auf Adressen regional einschränken. Dann kannst du Produktetiketten bereits vorbereiten. Ergänze die Adresse manuell oder übernimm dieselbe Bestellung über Erweiterung oder CSV in den Sammeldruck. Prüfe die Adresse und wähle die Bestellung anschließend zum Versand aus.
+
+Öffne **Label-Verlauf**, suche nach Name oder Bestellnummer und kopiere die erkannte Sendungsnummer. Trage sie beim Abschließen der Bestellung in Etsy ein. Unter **Einstellungen → Briefmarken** kannst du das Kopieren nach dem Einzelbriefdruck einschalten. Ein reines Adressetikett enthält keine Sendungsnummer.
 
 Die Berechtigung `transactions_r` erlaubt das Lesen. Label Helper sendet keine Trackingdaten und setzt keinen Versandstatus. Ein Abruf startet keinen Druck und kauft kein Porto. Der Profilexport enthält keine API-Zugangsdaten. **Verbindung trennen** löscht den lokalen Zugang. Die Etsy-Freigabe lässt sich zusätzlich im Etsy-Konto widerrufen.

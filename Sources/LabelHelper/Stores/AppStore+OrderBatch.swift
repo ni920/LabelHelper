@@ -47,6 +47,7 @@ extension AppStore {
     }
 
     func batchPrintIssue(withPostage: Bool, amount: String, pending: [BatchOrder]) -> String? {
+        if etsyBusy { return "Bitte den Etsy-Abruf vor dem Sammeldruck abwarten." }
         guard !pending.isEmpty else { return "Keine druckbaren Bestellungen ausgewählt." }
         if let error = orderBatch.storageError ?? labelHistory.storageError ?? letterFlows.storageError { return error }
         if !senderAddress.isComplete { return "Bitte zuerst den Absender in den Einstellungen ergänzen." }

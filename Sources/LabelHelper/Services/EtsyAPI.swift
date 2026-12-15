@@ -227,6 +227,54 @@ struct EtsyAPI {
         return next
     }
 
+    private struct ReceiptStatus: Decodable {
+        let receipt_id, seller_user_id: Int64
+        let is_shipped: Bool
+        let status: String
+
+        var closed: Bool {
+            is_shipped || ["completed", "shipped", "canceled", "cancelled"].contains(status.lowercased())
+        }
+    }
+
+    struct StatusCheck {
+        var closed: [UUID: BatchOrder] = [:]
+        var unresolved = 0
+    }
+
+    // Absence from the filtered list alone is not evidence that an order was fulfilled.
+    func checkMissing(_ local: [BatchOrder], open: [BatchOrder], session: EtsySession) async throws -> StatusCheck {
+        guard session.token.owner == session.shop.user_id else { throw EtsyFailure.account }
+        let openIDs = Set(open.map(\.orderID))
+        let candidates = local.filter {
+            ($0.etsyAPIShop == nil || $0.etsyAPIShop == session.shop.shop_id) &&
+            !openIDs.contains($0.orderID) && (Int64($0.orderID) ?? 0) > 0
+        }
+        var result = StatusCheck()
+        for (index, order) in candidates.enumerated() {
+            try Task.checkCancellation()
+            guard let id = Int64(order.orderID), String(id) == order.orderID else { continue }
+            do {
+                let path = "application/shops/\(session.shop.shop_id)/receipts/\(id)"
+                let receipt: ReceiptStatus = try await request(path, bearer: session.token.access_token)
+                guard receipt.receipt_id == id, receipt.seller_user_id == session.shop.user_id else {
+                    result.unresolved += 1
+                    continue
+                }
+                if receipt.closed { result.closed[order.id] = order }
+                else { result.unresolved += 1 }
+            } catch EtsyFailure.http(404), EtsyFailure.http(403), EtsyFailure.response {
+                result.unresolved += 1
+            } catch {
+                try Task.checkCancellation()
+                // Stop on rate limits or connection errors. Still import the open orders.
+                result.unresolved += candidates.count - index
+                break
+            }
+        }
+        return result
+    }
+
     func orders(_ session: EtsySession) async throws -> [BatchOrder] {
         guard session.token.owner == session.shop.user_id else { throw EtsyFailure.account }
         var orders: [BatchOrder] = []

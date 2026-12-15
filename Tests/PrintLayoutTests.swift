@@ -188,13 +188,52 @@ struct PrintLayoutTests {
         update.etsyShippingMethod = "Brief"
         try require(batch.add([update]) && batch.orders[0].shippingKind == .parcel,
                     "Etsy sync must preserve the user's shipping choice")
+        let statusAPI = EtsyAPI(key: login.key, secret: login.secret) { request in
+            guard request.httpMethod == "GET", let url = request.url,
+                  url.path.hasPrefix("/v3/application/shops/456/receipts/"),
+                  request.value(forHTTPHeaderField: "Authorization") == "Bearer 123.new" else {
+                throw TestFailure.assertion("Status check must be a shop-scoped read")
+            }
+            let id = url.lastPathComponent
+            switch id {
+            case "12345", "67890", "71", "72", "73", "74": break
+            case "75": return (Data(), 404)
+            case "76": return (Data(), 429)
+            default: throw TestFailure.assertion("Unexpected status check")
+            }
+            let status = ["67890":"Canceled", "71":"Completed", "72":"Completed", "73":"Paid", "74":"Completed"][id] ?? "Paid"
+            let data = #"{"receipt_id":\#(id == "74" ? "999" : id),"seller_user_id":\#(id == "72" ? 789 : 123),"is_shipped":\#(id == "12345"),"status":"\#(status)"}"#
+            return (Data(data.utf8), 200)
+        }
+        let firstCheck = try await statusAPI.checkMissing(batch.orders, open: [orders[0]], session: refreshed)
+        try require(firstCheck.closed.count == 1 && firstCheck.unresolved == 0 &&
+                    firstCheck.closed[orders[1].id] != nil, "Check only missing receipts")
+        let emptyCheck = try await statusAPI.checkMissing(batch.orders, open: [], session: refreshed)
+        try require(batch.add([], removing: emptyCheck.closed) && OrderBatchStore(directory: directory).orders.isEmpty,
+                    "Last shipped or canceled order remained after restart")
+        let manual = ["71", "72", "73", "74", "75", "76", "Zeile-1"].map {
+            BatchOrder(orderID: $0, recipient: order.recipient, packingNote: "")
+        }
+        var otherShop = order
+        otherShop.etsyAPIShop = 888
+        try require(batch.add(manual + [otherShop]), "Mixed import failed")
+        let mixed = try await statusAPI.checkMissing(batch.orders, open: [], session: refreshed)
+        try require(mixed.closed.count == 1 && mixed.closed[manual[0].id] != nil && mixed.unresolved == 5,
+                    "Ambiguous, missing, rate-limited or foreign receipt removed")
+        batch.edit(manual[0].id) { $0.packingNote = "edited during sync" }
+        try require(batch.add([], removing: mixed.closed) && batch.orders.count == 8,
+                    "Concurrent edit lost")
+        let retry = try await statusAPI.checkMissing(batch.orders, open: [], session: refreshed)
+        try require(batch.add([orders[1]], removing: retry.closed) &&
+                    OrderBatchStore(directory: directory).orders == Array(manual.dropFirst()) + [otherShop, orders[1]],
+                    "Simultaneous import and removal lost local data")
         var wrong = refreshed
         wrong.token = .init(access_token: "999.bad", refresh_token: "other", expires_in: 1)
         do {
             _ = try await api.orders(wrong)
             throw TestFailure.assertion("Accepted wrong shop account")
         } catch EtsyFailure.account {}
-        print("Etsy fixtures passed: PKCE, callback, shop identity, refresh, pagination, variants and missing address")
+        print("Etsy fixtures passed: PKCE, callback, shop identity, refresh, pagination, variants, missing address and receipt reconciliation")
     }
 
     private static func checkProductLabels() throws {

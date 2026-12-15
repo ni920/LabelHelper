@@ -77,9 +77,12 @@ final class OrderBatchStore: ObservableObject {
     }
 
     @discardableResult
-    func add(_ additions: [BatchOrder]) -> Bool {
+    func add(_ additions: [BatchOrder], removing closed: [UUID: BatchOrder] = [:]) -> Bool {
         guard !running, storageError == nil else { return false }
-        var updated = orders
+        // Keep edits made while Etsy was responding. Save both changes in one atomic write.
+        let retained = closed.isEmpty ? orders : orders.filter { closed[$0.id] != $0 }
+        let removed = orders.count - retained.count
+        var updated = retained
         var enriched = 0
         for entry in additions {
             if let index = updated.firstIndex(where: { $0.matches(entry) }) {
@@ -102,10 +105,12 @@ final class OrderBatchStore: ObservableObject {
                 updated.append(entry)
             }
         }
-        let recovered = zip(orders, updated).filter { !$0.addressReady && $1.addressReady }.count
-        let count = updated.count - orders.count
+        let recovered = zip(retained, updated).filter { !$0.addressReady && $1.addressReady }.count
+        let count = updated.count - retained.count
         guard updated == orders || save(updated) else { return false }
-        if recovered > 0 {
+        if removed > 0 {
+            message = nil
+        } else if recovered > 0 {
             message = "\(recovered) Adressen ergänzt. Bitte prüfen und zum Druck auswählen."
         } else if count > 0 {
             message = "\(count) hinzugefügt · \(updated.count) im Sammeldruck."
